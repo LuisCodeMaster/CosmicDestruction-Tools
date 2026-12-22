@@ -270,6 +270,11 @@ escala e eventos: o float). Veja `acelerar_trilha` no `cd_anims.py`.
          u8 pai (0xFF = raiz), u8, u16 id do osso
 ```
 
+Depois dos ossos vêm os **pontos de encaixe**, de 32 bytes: 7 floats, `u8` osso, `u8` número
+do ponto, `u16`. O jogo os procura pelo número (`0x41`, `0x42`, `0x61`, `0x62`, `0x86`) e
+trava com *Invalid Memory Access* se não achar. Ao converter do 360/PS3, **não inverta o par
+de `u8`**.
+
 - **Ids de osso são globais:** 0 é a raiz, 31 o quadril, 32/33 a coluna, e assim por diante.
   Personagens diferentes compartilham ids para as partes iguais. É isso que permite
   copiar animações entre eles (o Humungossauro e o Ben têm 47 ossos em comum).

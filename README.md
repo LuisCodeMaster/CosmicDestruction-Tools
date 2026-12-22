@@ -106,6 +106,8 @@ C:\Ben10Mod\
      5) [ ] Tartagira + SELECT vira o Gigante (experimental)
      6) [ ] Ben com os golpes do Gigante (...)
      7) [ ] Jogo em português (...)
+     8) [ ] Rath e Quatro Braços na roda (Ben + R + SELECT; precisa das ISOs do Xbox 360 e do PS3)
+     9) [ ] Câmera mais afastada (9,5; a original é 6,25)
      M) montar a ISO   L) limpar arquivos de trabalho   S) sair
    ```
 
@@ -124,6 +126,42 @@ python instalar_mod.py
 
 Ele acha o jogo, confere se é a versão americana (ULUS-10542) e cria
 `nome do jogo (Ultimate Mod).iso`.
+
+### Rath e Quatro Braços na sua ISO do PSP
+
+O Rath (do Xbox 360) e o Quatro Braços (do PS3) não existem no jogo do PSP. O kit leva os dois para a
+**sua** ISO do PSP, usando os modelos, as texturas e as animações das **suas** ISOs desses jogos.
+Nenhum arquivo do jogo vem no kit.
+
+**O que você precisa, na mesma pasta do kit:**
+
+1. A ISO do **PSP** (a americana, ULUS-10542).
+2. A ISO do **Xbox 360** do mesmo jogo (Ben 10: Ultimate Alien – Cosmic Destruction).
+3. A ISO do **PS3** do mesmo jogo, **descriptografada** (o kit confere: se ela estiver criptografada, avisa).
+4. (Opcional) o **ffmpeg** instalado, para o Rath gritar com a voz dele. Sem ele, o Rath usa os sons do Humungossauro.
+
+O kit reconhece qual é cada ISO pelo conteúdo, não pelo nome.
+
+**Como aplicar:** rode `python cd_kit.py`, ligue as opções **8** (Rath e Quatro Braços) e, se quiser, **9** (câmera
+afastada), e aperte **M**. Ligar a 8 liga sozinho o Gigante e o Ben com golpes (o Rath depende deles) e desliga a
+animação de transformação da 1ª Ultimate (não foi testada junto). O kit cria a ISO e apaga o arquivo temporário.
+
+Direto, sem menu, com tudo menos os gritos das Ultimates:
+
+```
+python cd_kit.py "Ben 10 - Ultimate Alien - Cosmic Destruction (USA).iso" "saida.iso" --tudo --sem=vozes
+```
+
+**No jogo:** como **Ben**, **R + SELECT** troca os aliens de **cima** e da **direita** da roda por **Quatro Braços** e
+**Rath**; apertar **R + SELECT** de novo desfaz. Também funciona o atalho antigo: **Tartagira + R + SELECT** = Rath e
+**Humungossauro + R + SELECT** = Quatro Braços. **SELECT** como Rath ou Quatro Braços volta ao Ben (eles não têm Ultimate).
+
+**Cuidados (testados no PPSSPP):**
+- Abra o jogo pelo **save do próprio jogo**, não por save state.
+- **Feche a página (R + SELECT) antes de um evento de Ultimate**, como o do Humungossauro Supremo em Roma. Em versões de
+  teste, abrir a página antes desse evento fez a Ultimate não terminar.
+- Não salve o jogo com a página aberta: o Rath e o Quatro Braços ficariam na roda do save.
+- Gera um arquivo grande (~1,3 GB) e leva alguns minutos; precisa de espaço livre para a ISO e para uma cópia temporária.
 
 ---
 

@@ -183,6 +183,7 @@ class VM:
 
     def executar(self, f, args, prof):
         r = [None] * 64
+        lacos = {}          # registrador do "tem próximo" -> (valores que faltam, registrador do valor)
         for i, a in enumerate(args):
             r[i] = a
         i = 0
@@ -276,6 +277,15 @@ class VM:
                 if not isinstance(r[a], dict):
                     raise ErroScript("gravar índice em %r (%s)" % (r[a], nome(f.hash)))
                 r[a][r[b]] = r[c]
+            elif op in (0x1B, 0x1C):            # percorrer uma tabela (1B começa, 1C avança)
+                if op == 0x1B:
+                    if not isinstance(r[b], dict):
+                        raise ErroScript("percorrer %r em %s" % (r[b], nome(f.hash)))
+                    lacos[a] = (list(r[b].values()), c)
+                resto, destino = lacos[a]
+                r[a] = bool(resto)
+                if resto:
+                    r[destino] = resto.pop(0)
             elif op == 0x1D: prox = salto(a | (b << 8))
             elif op == 0x1E:
                 if verdadeiro(r[a]): prox = salto(b | (c << 8))

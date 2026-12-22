@@ -8,6 +8,7 @@ extrai da SUA ISO só os arquivos necessários, monta tudo e gera a ISO nova.
 USO
   python cd_kit.py                 abre o menu (acha a ISO/CSO na pasta)
   python cd_kit.py jogo.iso        abre o menu com essa ISO
+  python cd_kit.py jogo.iso saida.iso --tudo --sem=vozes,intro   idem, sem as opções citadas
   python cd_kit.py jogo.iso --tudo monta direto com todas as opções ligadas
 
 Precisa, na mesma pasta: cd_analisador.py, cd_iso.py, cd_scripts.py, cd_anims.py, cd_vozes.py
@@ -15,6 +16,11 @@ Precisa, na mesma pasta: cd_analisador.py, cd_iso.py, cd_scripts.py, cd_anims.py
 
 Tradução: deixe o traducao_pt.txt na pasta onde você roda o kit; a opção 7 coloca o
 português no lugar do inglês (psp_us.txt).
+
+Rath e Quatro Braços (opção 8): além da ISO do PSP, o kit precisa da ISO do Xbox 360 e da ISO do PS3
+(descriptografada) do mesmo jogo, na mesma pasta. Delas vêm os modelos e as animações. Cada pessoa usa as suas.
+Precisa também de cd_quatro.py, cd_rath.py, cd_slots.py, cd_xiso.py, cd_ps3.py, cd_reduzir.py, cd_som.py,
+cd_texturas.py e cd_camera.py; o ffmpeg (opcional) dá ao Rath os gritos dele.
 """
 import glob
 import os
@@ -53,7 +59,12 @@ OPCOES = [  # (chave, nome no menu, ligada por padrão)
     ("gigante", "Tartagira + SELECT vira o Gigante (experimental)", False),
     ("ben", "Ben com os golpes do Gigante (R = roda de especiais, R + SELECT = Ben gigante)", False),
     ("traducao", "Jogo em português (usa o %s desta pasta)" % TRADUCAO, False),
+    ("rath_fa", "Rath e Quatro Braços na roda (Ben + R + SELECT; precisa das ISOs do Xbox 360 e do PS3)", False),
+    ("camera", "Câmera mais afastada (9,5; a original é 6,25)", False),
 ]
+EXTRAS = ["cd_quatro.py", "cd_rath.py", "cd_slots.py", "cd_xiso.py", "cd_ps3.py", "cd_reduzir.py",
+          "cd_som.py", "cd_texturas.py", "cd_camera.py"]       # usados pelo Rath e Quatro Braços
+DISTANCIA_CAMERA = "9.5"
 
 
 def rodar(*args):
@@ -64,11 +75,57 @@ def rodar(*args):
         raise SystemExit("\nErro no passo acima (%s). Nada foi colocado na ISO." % args[0])
 
 
+def tipo_de_iso(caminho):
+    """'xbox', 'ps3' ou 'psp' (ou '?' se não der para saber): o kit usa as três, de jogos diferentes."""
+    sys.path.insert(0, AQUI)
+    try:
+        import cd_xiso
+        disco = cd_xiso.Disco(caminho)
+        try:
+            if any(c.lower().startswith("global/g_") for c, _, _ in disco.arquivos()):
+                return "xbox"
+        finally:
+            disco.f.close()
+    except (Exception, SystemExit):
+        pass
+    try:
+        import cd_iso
+        with open(caminho, "rb") as f:
+            nomes = [n.lower() for n in cd_iso.listar(f)]
+        if any(n.startswith("ps3_game/") for n in nomes):
+            return "ps3"
+        if any(n.startswith("psp_game/") for n in nomes):
+            return "psp"
+    except (Exception, SystemExit):
+        pass
+    return "?"
+
+
+def isos_da_pasta():
+    return sorted(set(glob.glob("*.iso") + glob.glob("*.cso") + glob.glob("*.ISO") + glob.glob("*.CSO")))
+
+
+def achar_extras():
+    """(xbox, ps3) da pasta atual, ou None se faltar uma."""
+    achadas = {}
+    for i in isos_da_pasta():
+        if "(Mod" in i:
+            continue
+        tipo = tipo_de_iso(i)
+        if tipo in ("xbox", "ps3") and tipo not in achadas:
+            achadas[tipo] = i
+    if len(achadas) == 2:
+        return achadas["xbox"], achadas["ps3"]
+    falta = [n for t, n in (("xbox", "Xbox 360"), ("ps3", "PS3")) if t not in achadas]
+    print("\n  Para o Rath e o Quatro Braços faltam na pasta: ISO do " + " e ISO do ".join(falta) + ".")
+    print("  (Ben 10 Ultimate Alien: Cosmic Destruction. A do PS3 precisa estar descriptografada.)")
+    return None
+
+
 def achar_iso(args):
     if args:
         return args[0]
-    isos = sorted(set(glob.glob("*.iso") + glob.glob("*.cso") + glob.glob("*.ISO") + glob.glob("*.CSO")))
-    isos = [i for i in isos if "(Mod" not in i]
+    isos = [i for i in isos_da_pasta() if "(Mod" not in i and tipo_de_iso(i) not in ("xbox", "ps3")]
     if not isos:
         raise SystemExit("Nenhuma .iso/.cso nesta pasta. Use: python cd_kit.py \"jogo.iso\"")
     if len(isos) == 1:
@@ -98,8 +155,15 @@ def menu(escolha):
         elif r.isdigit() and 1 <= int(r) <= len(OPCOES):
             k = OPCOES[int(r) - 1][0]
             escolha[k] = not escolha[k]
-            if k in ("gigante", "ben", "intro", "interacoes") and escolha[k]:
+            if k in ("gigante", "ben", "intro", "interacoes", "rath_fa") and escolha[k]:
                 escolha["ultimate"] = True          # essas dependem do script do mod
+            if k == "rath_fa" and escolha[k]:
+                escolha["gigante"] = escolha["ben"] = True    # o Rath usa o atalho e o R do Ben do mod
+                if achar_extras() is None:
+                    escolha[k] = False
+            if k in ("gigante", "ben") and not escolha[k] and escolha["rath_fa"]:
+                escolha["rath_fa"] = False
+                print("  O Rath e o Quatro Braços precisam do Gigante e do Ben com golpes: foram desligados.")
             if k == "traducao" and escolha[k] and not os.path.exists(TRADUCAO):
                 print("  Não achei o %s nesta pasta. Coloque ele aqui antes de montar." % TRADUCAO)
                 escolha[k] = False
@@ -190,8 +254,26 @@ def montar(iso, escolha, destino):
     if not n:
         raise SystemExit("Nenhuma opção ligada: nada para colocar na ISO.")
     print("[%d] Montando a ISO nova (%d arquivos trocados)..." % (passo, n))
-    rodar("cd_iso.py", iso, destino, MOD)
+    passo += 1
+    extras = achar_extras() if escolha["rath_fa"] else None
+    parcial = destino
+    if escolha["rath_fa"]:
+        parcial = os.path.splitext(destino)[0] + ".sem_rath.tmp.iso"
+    rodar("cd_iso.py", iso, parcial, MOD)
+    if escolha["rath_fa"]:
+        print("[%d] Rath e Quatro Braços (pode levar alguns minutos)..." % passo); passo += 1
+        try:
+            rodar("cd_quatro.py", extras[0], extras[1], parcial, destino, "--slots")
+        finally:
+            if os.path.exists(parcial):
+                os.remove(parcial)
+    if escolha["camera"]:
+        print("[%d] Câmera afastada..." % passo); passo += 1
+        rodar("cd_camera.py", destino, DISTANCIA_CAMERA)
     print("\nPronto! Abra no PPSSPP: %s" % destino)
+    if escolha["rath_fa"]:
+        print("Rath e Quatro Braços: como Ben, Ben + R + SELECT troca a roda; de novo, volta.")
+        print("Antes do evento de Ultimate de uma fase (por exemplo, em Roma), feche a página.")
     print("(carregue o save do próprio jogo, não um save state)")
 
 
@@ -209,8 +291,29 @@ def main():
     if "--tudo" in sys.argv:
         escolha = {k: True for k in escolha}
         escolha["traducao"] = os.path.exists(TRADUCAO)
+        if achar_extras() is None:
+            print("  O Rath e o Quatro Braços ficam de fora desta vez.")
+            escolha["rath_fa"] = False
     elif not menu(escolha):
         return
+    for arg in sys.argv:                                # --sem=vozes,intro desliga opções (com --tudo)
+        if arg.startswith("--sem="):
+            for k in arg[6:].split(","):
+                if k not in escolha:
+                    raise SystemExit("Opção desconhecida em --sem: %s (use: %s)" % (k, ", ".join(escolha)))
+                escolha[k] = False
+    if escolha["rath_fa"] and escolha["intro"]:
+        print("  Rath e Quatro Braços: a animação de transformação da 1ª Ultimate foi desligada (não testada junto).")
+        escolha["intro"] = False
+    if escolha["rath_fa"] and not (escolha["gigante"] and escolha["ben"] and escolha["ultimate"]):
+        print("  Rath e Quatro Braços precisam do Gigante e do Ben com golpes: ligados.")
+        escolha["gigante"] = escolha["ben"] = escolha["ultimate"] = True
+    if escolha["rath_fa"]:
+        sem = [f for f in EXTRAS if not os.path.exists(os.path.join(AQUI, f))]
+        if sem:
+            raise SystemExit("Faltam na pasta do kit (Rath e Quatro Braços): " + ", ".join(sem))
+    if escolha["camera"] and not os.path.exists(os.path.join(AQUI, "cd_camera.py")):
+        raise SystemExit("Falta o cd_camera.py na pasta do kit.")
     destino = args[1] if len(args) > 1 else os.path.splitext(iso)[0] + " (Mod).iso"
     extrair(iso)
     montar(iso, escolha, destino)

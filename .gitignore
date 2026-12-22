@@ -42,3 +42,10 @@ cd_trabalho360/
 xiso_lista.txt
 arcv_nomes.txt
 traducao_*.txt
+
+# Save states do PPSSPP e prints deles: guardam a memoria do jogo
+*.ppst
+*.jpg
+*.jpeg
+# Listas geradas a partir de um jogo
+arcv_lista.txt

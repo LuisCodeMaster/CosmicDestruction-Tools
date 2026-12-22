@@ -65,7 +65,9 @@ def trilha(b):
 
 def esqueleto(b):
     """12 bytes de cabeçalho (u16, u16, u8, u8, u16, u32), n registros de 44 bytes
-    (10 floats, u8 pai, u8, u16 id do osso) e registros de 32 bytes (7 floats, u16, u16)."""
+    (10 floats, u8 pai, u8, u16 id do osso) e pontos de encaixe de 32 bytes (7 floats,
+    u8 osso, u8 número do ponto, u16). Os dois bytes NÃO se invertem: invertidos, o jogo
+    não acha o ponto e trava."""
     n = struct.unpack(">H", b[:2])[0]
     out = bytearray(u16s(b[:4]) + b[4:6] + u16s(b[6:8]) + u32s(b[8:12]))
     p = 12
@@ -75,7 +77,7 @@ def esqueleto(b):
         p += 44
     while p + 32 <= len(b):
         r = b[p:p + 32]
-        out += u32s(r[:28]) + u16s(r[28:32])
+        out += u32s(r[:28]) + r[28:30] + u16s(r[30:32])
         p += 32
     out += u32s(b[p:])
     return bytes(out)

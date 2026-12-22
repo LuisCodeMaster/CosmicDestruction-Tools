@@ -50,6 +50,9 @@ Autor: Luis (GitHub LuisCodeMaster). Respostas e documentação **em português 
 | `cd_arcv.py` | Vilgax Attacks: pacote ARCV (listar, `--procurar`, `--extrair`) |
 | `cd_xiso.py` | Xbox 360: lista e extrai a ISO (XDVDFS) |
 | `cd_kit360.py` | Xbox 360: menu (tradução, Ultimate no R3, habilidades, gritos) aplicado na pasta do jogo |
+| `cd_quatro.py` | Rath (Xbox 360) e Quatro Braços (PS3) no PSP; `--slots` = Ben + R + SELECT troca a roda. O kit (`cd_kit.py`, opção 8) chama este |
+| `cd_camera.py` | Distância da câmera em terceira pessoa (`player.ddf`); o kit (opção 9) chama com 9,5 |
+| `cd_semgigante.py`, `cd_substituir.py`, `cd_paginas.py`, `cd_dedup.py` | Experimentos de estabilidade (ver `docs/pendencias.md`); não fazem parte do kit |
 | `cd_ps3.py` | PS3/360: pacotes "vaps" (animações) e textos big-endian (`texto-exportar`/`texto-importar`) |
 | `testes/` | Simulador da máquina dos scripts + testes do mod + testes de controle |
 
