@@ -1,46 +1,62 @@
 # CosmicDestruction-Tools
 
-Kit de modding para **Ben 10 Ultimate Alien: Cosmic Destruction**, feito em Python puro.
-Funciona no **PC** (Windows, Linux, Mac) e no **celular Android** (Termux).
+Kit de modding do **Ben 10 Ultimate Alien: Cosmic Destruction para PSP** (versão americana, ULUS-10542),
+feito em Python puro. Roda no **PC** (Windows, Linux, Mac) e no **celular Android** (Termux), e o jogo
+modificado roda no **PPSSPP**.
 
-Com ele você pode, por exemplo:
+**O que o mod faz no PSP:**
 
-- virar a **forma Ultimate a qualquer momento**, e não só nos eventos das fases;
-- deixar o **jogo em português**;
-- fazer as Ultimates **gritarem o próprio nome** em qualquer fase;
-- e, no PSP, jogar com o **Gigante (Way Big)** e dar ao **Ben os golpes do Gigante**.
+- vira a **forma Ultimate a qualquer momento**, e não só nos eventos das fases;
+- põe o **Rath** (do Xbox 360) e o **Quatro Braços** (do PS3) na roda de aliens;
+- dá ao **Ben os golpes do Gigante (Way Big)** e deixa o **Tartagira virar o Gigante**;
+- deixa o **jogo em português** e faz as Ultimates **gritarem o próprio nome** em qualquer fase;
+- afasta a **câmera**, para ver mais do cenário.
 
 > **Projeto de fã, não oficial.** Este repositório **não contém nenhum arquivo do jogo nem as
 > traduções prontas**. As ferramentas trabalham sobre a **sua própria cópia** do jogo, e a sua
 > ISO original **nunca é alterada**: o kit sempre cria uma cópia nova.
+>
+> As versões de **Xbox 360, PS3 e Vilgax Attacks** têm suporte secundário, reunido na
+> [última seção](#10-outras-versões-do-jogo-suporte-secundário).
+
+**Começo rápido (PSP):** instale o Python, baixe este repositório, coloque a ISO do seu jogo na pasta e rode
+`python cd_kit.py`. O [passo a passo](#3-psp-no-pc) explica cada etapa.
 
 ---
 
 ## Índice
 
-1. [Qual versão do jogo você tem?](#1-qual-versão-do-jogo-você-tem)
+1. [O que o kit faz no PSP](#1-o-que-o-kit-faz-no-psp)
 2. [Antes de começar (só uma vez)](#2-antes-de-começar-só-uma-vez)
 3. [PSP no PC](#3-psp-no-pc)
 4. [PSP no celular (Termux)](#4-psp-no-celular-termux)
-5. [Xbox 360 (Xenia)](#5-xbox-360-xenia)
-6. [Jogo em português](#6-jogo-em-português)
-7. [Como usar o mod no jogo](#7-como-usar-o-mod-no-jogo)
-8. [Problemas comuns](#8-problemas-comuns)
-9. [Todas as ferramentas](#9-todas-as-ferramentas)
-10. [Para quem quer mexer no código](#10-para-quem-quer-mexer-no-código)
+5. [Jogo em português](#5-jogo-em-português)
+6. [Como usar o mod no jogo](#6-como-usar-o-mod-no-jogo)
+7. [Problemas comuns](#7-problemas-comuns)
+8. [Todas as ferramentas](#8-todas-as-ferramentas)
+9. [Para quem quer mexer no código](#9-para-quem-quer-mexer-no-código)
+10. [Outras versões do jogo (suporte secundário)](#10-outras-versões-do-jogo-suporte-secundário)
 
 ---
 
-## 1. Qual versão do jogo você tem?
+## 1. O que o kit faz no PSP
 
-| Versão | O que o kit faz | Programa principal | Emulador |
-|---|---|---|---|
-| **PSP** (americana, ULUS-10542) | mod completo: Ultimate, interações, Gigante, Ben com golpes, gritos, tradução | `cd_kit.py` | PPSSPP |
-| **Xbox 360** | tradução, Ultimate no R3, gritos (experimental) | `cd_kit360.py` | Xenia Canary |
-| **PS3** | só tradução e análise (os scripts do PS3 são criptografados) | `cd_ps3.py` | RPCS3 |
-| **Ben 10 Alien Force: Vilgax Attacks** (PSP) | tradução | `cd_arcv.py` | PPSSPP |
+O programa principal é o **`cd_kit.py`**: um menu que extrai da sua ISO só o que precisa, monta as partes do
+mod que você escolher e gera uma ISO nova.
 
-O que cada parte faz, e o que já foi testado no jogo, está em [docs/estado.md](docs/estado.md).
+| Opção do menu | O que muda no jogo | Precisa de mais alguma coisa? |
+|---|---|---|
+| Ultimate a qualquer momento | SELECT como um alien com Ultimate vira a Ultimate | não |
+| Interações das Ultimates | caixas, beiradas... | não |
+| Animação de transformação | na 1ª Ultimate de cada fase | não |
+| Gritos das Ultimates | cada Ultimate grita o nome | não |
+| Tartagira vira o Gigante | Tartagira + SELECT (experimental) | não |
+| Ben com golpes do Gigante | roda de especiais e golpes novos | não |
+| Jogo em português | textos traduzidos | o seu `traducao_pt.txt` |
+| **Rath e Quatro Braços** | Ben + R + SELECT troca a roda | ISOs do **Xbox 360** e do **PS3** do mesmo jogo |
+| **Câmera afastada** | distância 9,5 (a original é 6,25) | não |
+
+O que já foi testado no jogo, e o que ainda não, está em [docs/estado.md](docs/estado.md).
 
 ---
 
@@ -189,53 +205,7 @@ python cd_kit.py "Ben 10 - Ultimate Alien - Cosmic Destruction (USA).iso" "saida
 
 ---
 
-## 5. Xbox 360 (Xenia)
-
-No Xbox 360 o emulador **Xenia** roda o jogo direto de uma **pasta extraída** (o arquivo
-`default.xex` dentro dela). Por isso o kit do 360 **aplica o mod na pasta**, em vez de criar outra ISO.
-
-### Passo a passo
-
-1. Coloque a ISO do 360 na pasta do kit e abra o terminal nela (passo 2.3).
-2. Rode, trocando `C:\Ben10_360` pelo lugar onde o jogo vai ficar:
-
-   ```
-   python cd_kit360.py "Ben 10 - Ultimate Alien - Cosmic Destruction (USA).iso" "C:\Ben10_360"
-   ```
-
-3. Na primeira vez:
-   - o kit guarda os **arquivos originais** que ele mexe em `cd_trabalho360/originais`;
-   - se a pasta do jogo ainda não existir, ele pergunta se pode **extrair a ISO inteira** para
-     ela (uns 7 GB; demora alguns minutos).
-4. Aparece o menu:
-
-   ```
-   1 [X] Jogo em português                      (testado: funciona)
-   2 [X] Ultimate a qualquer momento (R3)       (em teste)
-   3 [ ] Ultimates com as habilidades do alien normal
-   4 [ ] Ultimates gritando o nome em todas as fases   (experimental)
-   A  aplicar    R  restaurar o original    S  sair
-   ```
-
-   - Número = liga/desliga. **A** = aplicar. **R** = volta o jogo ao original. **S** = sair.
-   - O kit lembra as suas escolhas para a próxima vez.
-5. No **Xenia Canary**, abra o `default.xex` da pasta do jogo.
-
-Toda vez que você aplica, o kit parte dos arquivos **originais**. Então dá para ligar e
-desligar opções à vontade, sem acumular um mod em cima do outro.
-
-### Diferenças do 360 em relação ao PSP
-
-| | PSP | Xbox 360 |
-|---|---|---|
-| Botão da Ultimate | SELECT | **R3** (apertar o analógico direito) |
-| Animação longa de transformação | sim | não (ela travava no 360) |
-| Aliens do direcional na Ultimate | trocados e devolvidos | **não mudam** (trocar travava o 360) |
-| Rede de segurança contra quedas | sim | não |
-
----
-
-## 6. Jogo em português
+## 5. Jogo em português
 
 A tradução **não vem no repositório**: o texto é do jogo, então cada um tem a sua.
 
@@ -278,13 +248,13 @@ frases do `traducao_pt.txt` e gera a ISO traduzida.
 
 ---
 
-## 7. Como usar o mod no jogo
+## 6. Como usar o mod no jogo
 
 ### Ultimate a qualquer momento
 
 Aliens com forma Ultimate: **Humungossauro, Aranha Macaca, Gelo (Big Chill), Eco Eco e Fogo-Fátuo**.
 
-| Situação | SELECT (PSP) / R3 (360) faz |
+| Situação | SELECT faz (no Xbox 360, R3) |
 |---|---|
 | Como **Ben** | o mesmo do jogo original (tela de troca de aliens) |
 | Como **alien que tem Ultimate** | vira a **Ultimate** |
@@ -303,7 +273,7 @@ Os eventos de Ultimate das fases continuam funcionando como no original.
 
 ---
 
-## 8. Problemas comuns
+## 7. Problemas comuns
 
 | Problema | Solução |
 |---|---|
@@ -317,7 +287,7 @@ Os eventos de Ultimate das fases continuam funcionando como no original.
 
 ---
 
-## 9. Todas as ferramentas
+## 8. Todas as ferramentas
 
 Todas usam só a biblioteca padrão do Python 3.8+. Rode qualquer uma **sem argumentos** para ver a ajuda.
 
@@ -362,7 +332,7 @@ python cd_iso.py jogo.iso jogo_ultimate.iso mod
 
 ---
 
-## 10. Para quem quer mexer no código
+## 9. Para quem quer mexer no código
 
 ### Documentação
 
@@ -427,3 +397,66 @@ da variável `CD_SCRIPTS`).
 ISO, EBOOT, `default.xex`, arquivos extraídos do jogo (`.ds`, `.ddf`, `.psp`, `.xbx`, `.ps3`,
 `.txt`), scripts modificados, as traduções (`traducao_*.txt`) e a lista de nomes gerada.
 O `.gitignore` já bloqueia esses arquivos.
+
+
+---
+
+## 10. Outras versões do jogo (suporte secundário)
+
+O foco deste kit é o **PSP**. As outras versões têm suporte menor: menos opções, menos testes e, em alguns
+casos, só análise dos arquivos. O que foi testado em cada uma está em [docs/estado.md](docs/estado.md).
+
+| Versão | O que o kit faz | Programa principal | Emulador |
+|---|---|---|---|
+| **Xbox 360** | tradução, Ultimate no R3, gritos (experimental) | `cd_kit360.py` | Xenia Canary |
+| **PS3** | só tradução e análise (os scripts do PS3 são criptografados) | `cd_ps3.py` | RPCS3 |
+| **Ben 10 Alien Force: Vilgax Attacks** (PSP) | tradução | `cd_arcv.py` | PPSSPP |
+
+As ISOs do **Xbox 360** e do **PS3** também servem de fonte para o **Rath** e o **Quatro Braços** no PSP
+(veja o [passo 3](#3-psp-no-pc)).
+
+
+### Xbox 360 (Xenia)
+
+
+No Xbox 360 o emulador **Xenia** roda o jogo direto de uma **pasta extraída** (o arquivo
+`default.xex` dentro dela). Por isso o kit do 360 **aplica o mod na pasta**, em vez de criar outra ISO.
+
+#### Passo a passo
+
+1. Coloque a ISO do 360 na pasta do kit e abra o terminal nela (passo 2.3).
+2. Rode, trocando `C:\Ben10_360` pelo lugar onde o jogo vai ficar:
+
+   ```
+   python cd_kit360.py "Ben 10 - Ultimate Alien - Cosmic Destruction (USA).iso" "C:\Ben10_360"
+   ```
+
+3. Na primeira vez:
+   - o kit guarda os **arquivos originais** que ele mexe em `cd_trabalho360/originais`;
+   - se a pasta do jogo ainda não existir, ele pergunta se pode **extrair a ISO inteira** para
+     ela (uns 7 GB; demora alguns minutos).
+4. Aparece o menu:
+
+   ```
+   1 [X] Jogo em português                      (testado: funciona)
+   2 [X] Ultimate a qualquer momento (R3)       (em teste)
+   3 [ ] Ultimates com as habilidades do alien normal
+   4 [ ] Ultimates gritando o nome em todas as fases   (experimental)
+   A  aplicar    R  restaurar o original    S  sair
+   ```
+
+   - Número = liga/desliga. **A** = aplicar. **R** = volta o jogo ao original. **S** = sair.
+   - O kit lembra as suas escolhas para a próxima vez.
+5. No **Xenia Canary**, abra o `default.xex` da pasta do jogo.
+
+Toda vez que você aplica, o kit parte dos arquivos **originais**. Então dá para ligar e
+desligar opções à vontade, sem acumular um mod em cima do outro.
+
+#### Diferenças do 360 em relação ao PSP
+
+| | PSP | Xbox 360 |
+|---|---|---|
+| Botão da Ultimate | SELECT | **R3** (apertar o analógico direito) |
+| Animação longa de transformação | sim | não (ela travava no 360) |
+| Aliens do direcional na Ultimate | trocados e devolvidos | **não mudam** (trocar travava o 360) |
+| Rede de segurança contra quedas | sim | não |
