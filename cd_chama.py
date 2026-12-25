@@ -457,7 +457,8 @@ def vestir(tris, alvo):
 
 # ---------- pacote ----------
 
-def montar(base, tris, pixels, fogo=None, nome="chama", cabecalho=None, encaixe=None):
+def montar(base, tris, pixels, fogo=None, nome="chama", cabecalho=None, encaixe=None, raiz_nova=None,
+           max_triangulos=2000):
     """O pacote do alien-base com o corpo e a textura do personagem."""
     p = pacote.ler(base)
     if encaixe:                                       # o personagem traz o próprio encaixe
@@ -471,7 +472,7 @@ def montar(base, tris, pixels, fogo=None, nome="chama", cabecalho=None, encaixe=
     desc_base = dict(p[4])[raiz]
     antiga, = struct.unpack_from("<I", desc_base, 176)
     nova = ra.vm.crc("cd_%s_textura" % nome)
-    desc, dados = ra.empacotar(v, pesos, faces, desc_base, nova, 2000)
+    desc, dados = ra.empacotar(v, pesos, faces, desc_base, nova, max_triangulos)
     cab = bytearray((cabecalho or dict(p[0])[antiga])[:128])
     exigir(cd_texturas.info_textura(bytes(cab) + bytes(9216), 0, 9344)[:2] == (64, 128),
            "Cabeçalho de textura de outro tamanho")
@@ -479,9 +480,11 @@ def montar(base, tris, pixels, fogo=None, nome="chama", cabecalho=None, encaixe=
     imagem = bytes(cab) + cd_texturas.codificar(64, 128, bytearray(pixels), 8, True, bytes(1024))
     itens = {k: list(p[k]) for k in (0, 3, 4, 22)}
     itens[0] = [(h, z) for h, z in itens[0] if h != antiga] + [(nova, imagem)]
-    itens[3] = [(h, z) for h, z in itens[3] if h != raiz] + [(raiz, struct.pack("<4I", 0xff0000, 0xffffffff, raiz, 0))]
-    itens[4] = [(h, desc if h == raiz else z) for h, z in itens[4]]
-    itens[22] = [(raiz, dados)]
+    # raiz_nova: a malha ganha outro código (alien novo com o alien-base carregado ao mesmo tempo)
+    chave = raiz_nova or raiz
+    itens[3] = [(h, z) for h, z in itens[3] if h != raiz] + [(chave, struct.pack("<4I", 0xff0000, 0xffffffff, chave, 0))]
+    itens[4] = [(h, z) for h, z in itens[4] if h != raiz] + [(chave, desc)]
+    itens[22] = [(chave, dados)]
     subs = [(k, ra.banco(k, registros)) for k, registros in itens.items()]
     subs += [(k, base[q:q+n]) for k, q, n in pacote.subpacotes(base, "<")[1] if k not in itens]
     saida = ra.fechar(subs, base)

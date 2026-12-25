@@ -47,6 +47,13 @@ Autor: Luis (GitHub LuisCodeMaster). Respostas e documentação **em português 
 | `cd_anims.py` | Pacotes `.psp`: copia e redireciona animações, monta o Gigante e o Ben com golpes |
 | `cd_vozes.py` | Gritos das Ultimates nos bancos de voz e scripts de voz das fases |
 | `trocar_nome.py` | Troca nomes na tradução (`traducao_pt.txt`) e gera a ISO PT-BR |
+| `cd_cenas.py` | Converte os vídeos das cenas (fmv/*.pmf) para MP4 na pasta `cenas/` (fora do GitHub), com áudio e as legendas atuais desenhadas |
+| `cd_legendas.py` | Legendas maiores (fonte "big" no psp.ddf) e sem caixa alta |
+| `cd_neve.py` | Neve de Natal com o sistema de chuva do jogo: Paris (no lugar da chuva) e a luta final contra o Gigante |
+| `cd_fonte.py` | Troca a fonte do jogo (ben10.ttf) por uma legível e enxuta (Roboto Condensed Bold do PPSSPP) |
+| `cd_textos_natal.py` | Legendas de Natal: aplica `traducao_natal_pt.txt` (fora do GitHub) conferindo marcas de tempo e botões |
+| `cd_gorro.py` | Gorro de Papai Noel em todos os personagens (aliens, fases, cenas) e presentes |
+| `cd_spav.py` | Lê e regrava pacotes spav genéricos (inclusive os das fases: `_kv`, `_d`, `_t`) |
 | `cd_arcv.py` | Vilgax Attacks: pacote ARCV (listar, `--procurar`, `--extrair`) |
 | `cd_xiso.py` | Xbox 360: lista e extrai a ISO (XDVDFS) |
 | `cd_kit360.py` | Xbox 360: menu (tradução, Ultimate no R3, habilidades, gritos) aplicado na pasta do jogo |
@@ -55,6 +62,7 @@ Autor: Luis (GitHub LuisCodeMaster). Respostas e documentação **em português 
 | `cd_semgigante.py`, `cd_substituir.py`, `cd_paginas.py`, `cd_dedup.py` | Experimentos de estabilidade (ver `docs/pendencias.md`); não fazem parte do kit |
 | `cd_ps3.py` | PS3/360: pacotes "vaps" (animações) e textos big-endian (`texto-exportar`/`texto-importar`) |
 | `testes/` | Simulador da máquina dos scripts + testes do mod + testes de controle |
+| `protector_of_earth/` | Projeto irmão: modding do **Ben 10: Protector of Earth** (PSP, ULUS-10307). Comece pelo `README.md` dela |
 
 ## Como testar
 

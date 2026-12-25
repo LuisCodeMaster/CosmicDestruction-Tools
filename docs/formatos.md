@@ -210,6 +210,32 @@ As entradas ficam **ordenadas por `hash % cap`** (os "baldes").
 volta **byte a byte igual** em todos os 68 pacotes testados. Blocos não alterados são
 copiados como estavam; só os alterados são remontados.
 
+### Pacotes das fases (modelos do Ben, inimigos, chefes e civis)
+
+Os modelos dos personagens das fases **não** ficam nos `g_*.psp` (esses só têm animações: blocos 9, 13
+e 14). Em cada pasta `l_<fase>/` cada tipo de bloco fica num arquivo próprio, com a chave do personagem:
+
+| Arquivo | Conteúdo | Chave |
+|---|---|---|
+| `l_<fase>_kv.psp` | contêiner com um bloco 22 (as malhas) | campo 36 do personagem na `char.ddf` |
+| `l_<fase>_d.psp` | descrições das malhas (como o bloco 4) | a mesma |
+| `l_<fase>_t.psp` | texturas (bloco 0) | a do campo +28 de cada parte da descrição |
+| `l_<fase>.psp` | contêiner com os blocos 12 (esqueletos), 9 e 5 | campo 72 do personagem na `char.ddf` |
+
+A palavra 6 do cabeçalho desses arquivos é `0x486c33c9`. O `cd_spav.py` regrava qualquer um deles com
+dados novos (mesma tabela e mesmos baldes; só tamanhos e posições mudam) e, sem mudanças, devolve o arquivo
+byte a byte igual (testado em 300 pacotes). Os `g_usndr`, `g_uterr` e `g_uzom` (cenas especiais contra os
+chefes) são contêineres comuns com vários modelos (aliens e civis) e os esqueletos deles.
+
+**Fonte (global/ben10.ttf):** TrueType desenhada por uma FreeType embutida no EBOOT que **não carrega glifos
+compostos** (TT_Face->read_composite_glyph, +0x20c, é zero: o jogo trava com "Bad Execution Address" no
+primeiro caractere composto). Uma fonte de troca precisa ter só glifos simples (o `cd_fonte.py` achata os
+compostos). Tamanhos em pixels e caixa alta no psp.ddf (ver `cd_legendas.py`).
+
+**Malha (bloco 22):** os 64 primeiros bytes são uma matriz 4x4: as linhas 1 a 3 multiplicam os valores
+i16 dos vértices e a linha 4 é o centro. Quase sempre é diagonal, mas a do Echo Echo é girada 90° e a do
+Ultimate Big Chill tem uma inclinação pequena: leia a matriz inteira (`cd_gorro.Malha`).
+
 ---
 
 ## 6. Animações (blocos 13 e 9)
@@ -333,13 +359,44 @@ Os dois últimos são restos de personagens cortados da versão de PSP.
 | 25 | marcas. `0x40000` = especial; `0x10000`/`0x4000` aparecem nas investidas |
 | 36, 37 | **qual melhoria (upgrade) libera o golpe**. Golpes normais usam `0x8D0FBAAB, 0xFFF06ADF` ("sempre liberado") |
 | 38 | grupo/tipo |
-| 40 | **botão do especial** (cada especial de um personagem tem um valor diferente) |
-| 41 | parte do corpo que acerta (mão direita/esquerda, cabeça...) |
+| 40 | **botão do especial**: crc32 de `special1`..`special4` (o mesmo nos 18 personagens); `attack` nos golpes normais |
+| 41 | tipo/direção do golpe (crc32 de `tail`, `head`, `air`, `back`, `down`, `butt`...; não é um osso) |
 | 44+ | lista de efeitos (atordoar, derrubar, empurrar) |
 
 - **Três níveis por especial:** cada especial aparece três vezes no arquivo, com campos
   36/37 diferentes, um por nível de melhoria. Copiar um especial com os 36/37 de outro
   personagem deixa o golpe bloqueado, porque a melhoria nunca é comprada.
+- **Campos (tabela do EBOOT em 0x3fa5e8..0x3fb4ac: tipo, posição, nome; campo = posição/4 + 6)**:
+  6 inanim, 7 travelanim, 8 attackanim, 9 outanim, 10 aimanim, 11 animmask, 12 blendtime, 13 **attackdist**,
+  14 attackoutdist, 15 dmgmultiplier, 16 turnspeed, 17 **attackRange**, 18 mindist, 19 maxdist,
+  20 travelAnimSpeed, 21 **travelSpeed**, 22 targettype, 23 hitType, 24 hitDir, 25 flags, 26..35 armas (mão E,
+  mão D, pé E, pé D, cabeça: activateeffect/deactivateeffect = EFEITOS), 36/37 **activatecollision /
+  deactivatecollision** (golpes normais: 0x8d0fbaab / 0xfff06adf), 38 soundeffect, 39 insoundeffect,
+  40 buttonid, 41 attackRange.type, 42 energycost, 43 energycostpersec, 44.. attackattribute (nome, fator), em
+  pares: ex. Macaco-Aranha (0x305f6472, 2) só na fúria nível 1, ("special", 1), ("unblockable", 1). Ao copiar
+  um registro sobre outro, mantenha os atributos do destino (dois especiais com o mesmo atributo exclusivo
+  foi a provável causa do R + X do XLR8 sumir, testes 10 a 35).
+- **Textura (cabeçalho de 128 bytes):** +6/+8 largura/altura (u16), +10/+11 log2 delas, +40/+42 largura/altura
+  de novo, +44 hash. O jogo aceita até 512x512 (gtex_s.psp). UV da malha: byte 0..127 com deslocamento e escala
+  na descrição (+20: u0, v0, escala u, escala v; as malhas do jogo usam a faixa real do UV), ou seja, 128 passos.
+  (Até o teste 12 o mod tratava o 17 como "alcance" e o 13 como "dano"; 36/37 como "melhoria".)
+- **Ficha "person" (psp.ddf, 1684 bytes)**: o EBOOT tem a tabela dos campos (0x3f3b00 em diante; entrada =
+  u32 tipo, u32 posição nos dados da ficha, ponteiro para o nome sem a base de carga, +0xa0 = posição no
+  arquivo). Ex.: speed.max 24, melee.damagemultiplier 252, melee.targetradius 728 (raio da área de acerto dos
+  golpes corpo a corpo, 1,0 em todos), block.dodgeDist 300, specialeffects handleft/handright/footleft/footright
+  208..220, ledge.hangtime 472, webshot.webspeed 676.
+- **Armas = pontos de encaixe do esqueleto** (byte 29 do encaixe): 97 mão esquerda, 98 mão direita, 65 pé
+  esquerdo, 66 pé direito (Fogo Fátuo: 65/66 nos pés; Humungossauro: na cabeça e na cauda; Macaco-Aranha: 65 na
+  cauda, 66 no pé; 134 = raiz).
+- **Eventos das animações de golpe** (chaves de 36 bytes: f32 tempo em 1/160 de quadro, marcas no u32 em
+  +16): ligam e desligam as armas, desligar = ligar >> 3: mão esquerda `0x100000`/`0x20000`, mão direita
+  `0x80000`/`0x10000`, pé esquerdo `0x4000`/`0x800`, pé direito `0x2000`/`0x400` (a volta da investida do
+  Macaco-Aranha desliga `0x30400` = as duas mãos e o pé direito). `0x40000`..`0x8000` = zona de dano em volta
+  (golpes de cauda e pisadas); os especiais têm uma janela ligada e desligada por `0x100`; `0x2` = som (hash
+  do som no u32 seguinte).
+- **Número do osso** (esqueleto e cabeçalho das animações) = índice na tabela de nomes do EBOOT
+  (0x3d3868 no EBOOT decifrado): 0 unknown, 1 head, 2 neck, ..., 30 root, 31 pelvis, 32 spine, 37 l clavicle,
+  40 l hand, 56 r clavicle, 59 r hand, 75 l thigh, 93 r thigh, 111 tail ... 115 tail4.
 - **Registro dos golpes:** o jogo registra os golpes com `player:addstartattack(player, id)`
   toda vez que troca de forma (o script do Ben e de cada alien faz isso). Golpes novos
   precisam ser registrados do mesmo jeito.
@@ -389,6 +446,21 @@ jogo inteiro (o 181 só é o grito em Roma de dia). Por isso o `cd_vozes.py` (co
 põe os 5 gritos com nomes novos (`luis_ult_<alien>_grito`) nas MESMAS posições em todos os
 bancos (enchendo com cópias da menor fala até lá) e acrescenta essas 5 linhas no sounds.ddf.
 
+**Vídeos das cenas (fmv/*.pmf):** PSMF (cabeçalho de 2048 bytes; +8 = início dos dados) com MPEG-PS: vídeo
+H.264 480x272 (0xE0, o ffmpeg lê direto) e áudio ATRAC3+ em pacotes privados 0xBD (o ffmpeg não acha): carga =
+1 byte de canal (0) + 3 bytes, depois quadros com 8 bytes de cabeçalho `0f d0 HH HH` (HH: bits 13-15 taxa,
+10-12 canais, 0-9 = (tamanho - 8) / 8; aqui 744 bytes, estéreo, 44,1 kHz) + dados. Num .at3 (WAV com o GUID
+do ATRAC3+) o ffmpeg decodifica, mas com `-max_size <tamanho do quadro>` (senão sai com metade do tempo).
+Legenda de cada vídeo: missions.ddf (+240/+304/+384/+448 nomes "fmv\\l_xxx\\yyy"; +368/+372, +380,
++512/+516, +520/+524 códigos de texto, tocados em sequência) ou script 0x4b7e7ca5("fmv/...", código).
+Marcas: texto seguido de {n} = aparece por n s; {n} sem texto = pausa (a soma bate com a duração do vídeo).
+O tocador desenha a legenda com o tamanho do objeto de tela +336 (ver cd_legendas.py). `cd_cenas.py` gera MP4.
+
+**Quem fala cada legenda:** cada `<sound>` de voz do `sounds.ddf` tem `subtitle="SUB_GWEN_..."`, e o
+código do texto no `psp_us.txt` é o crc32 desse nome de legenda. Assim 606 textos têm falante conhecido
+(Gwen 253, Ben 67, Kevin 47, Octagon 27, Sunder 26...). Os tutoriais são quase todos da Gwen
+(`gwen_*_tutorial_*`); as piadas, do Kevin (`kevin_*_humor_*`).
+
 **Gritos das Ultimates:** cada fase só tinha o da Ultimate do evento dela. O `cd_vozes.py`
 põe as cinco amostras em todos os bancos e acrescenta os cinco casos na função 0xe8c0396d
 (como uma função nova no fim do script: a última vence).
@@ -411,6 +483,35 @@ põe as cinco amostras em todos os bancos e acrescenta os cinco casos na funçã
 | `person:setscale(person, valor)` | tamanho do personagem |
 | `overlay:setgloweffect(3, 1, 0)` | brilho da tela na transformação |
 | `missionmgr:getcurrentmission()` | fase atual (usado para "1ª vez nesta fase") |
+
+### Chuva (e neve): `rain.ddf` e o objeto global `0xbe50e28c`
+
+O jogo tem um sistema de chuva (EBOOT 0x0884d7a4..0x0884f0c8), usado só em Paris. `rain.ddf` (tipo "rain",
+0xb7528aad) tem registros de 88 bytes (nomes dos campos na tabela do EBOOT em 0x3f9144):
+
+| Pos. | Campo | Paris (0x265d7f45) |
+|---|---|---|
+| +0 / +4 | `falltexture` / `hittexture` (crc da textura, de qualquer pacote carregado) | 0x0e391b35 / 0x0334267f (16x8, `l_pari/g_pari.psp`) |
+| +8 / +12 | largura / altura da gota | 0,025 / 1,0 |
+| +16 | `startheight` (acima da câmera) | 15 |
+| +20 | `alphafactor` | 0,6 |
+| +24 / +28 | largura / altura do respingo | 0,125 / 0,09 |
+| +32 | `planeheight` (gota abaixo dela vira respingo; é a altura do chão) | 24,16 |
+| +36 | `life` (do respingo) | 0,04 |
+| +40 | `falldir` (vec3) | (0,05; 1; 0) |
+| +52 | `maxpersec` | 250 |
+| +56 | `falldir_rand` (vec3, sorteado de -1 a 1 vezes isto) | (0,09; 0; 0,09) |
+| +68 | `speed` | -15 |
+| +72 / +76 | `innerradius` / `outerradius` | 3 / 9 |
+| +80 / +84 | máx. de respingos / de gotas (int; o EBOOT corta em 40 / 92) | 40 / 600 |
+
+- As gotas nascem num anel (inner..outer) em volta de um ponto à frente da câmera (câmera + frente × outer) e
+  caem durante `max / maxpersec` segundos (o maxpersec é reescalado se o máximo for cortado). Não há teste de
+  teto: o script da fase habilita só nas áreas abertas.
+- Scripts: `rain:change(registro)` recria o gerenciador com o registro, `enable`/`disable` (atualiza ou não),
+  `turnon`/`turnoff` (aparece/some com fade de ±0,25/s até 0,5), `israincell`, `israining`, `setfog`.
+- O gerenciador é criado no começo de cada fase (registro padrão, desligado) e destruído no fim
+  (0x0886e6bc / 0x0886e7c4). O `cd_neve.py` usa tudo isso para fazer neve.
 
 ---
 

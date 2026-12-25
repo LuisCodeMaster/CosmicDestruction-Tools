@@ -1,6 +1,7 @@
 """Protótipo local: Xbox 360 -> PSP, para a ISO PT-BR com o mod Gigante."""
 import argparse
 from collections import defaultdict, Counter
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -12,6 +13,11 @@ import cd_som
 import cd_scripts as vm
 import cd_texturas
 import cd_xiso
+
+
+# Pasta do PPSSPP (o EBOOT descriptografado fica em memstick/PSP/SYSTEM/DUMP, a fonte Roboto em assets): a da
+# variável de ambiente CD_PPSSPP ou, sem ela, <pasta do usuário>/Desktop/Jogos/ppsspp_win.
+PPSSPP = Path(os.environ.get("CD_PPSSPP") or Path.home() / "Desktop" / "Jogos" / "ppsspp_win")
 
 
 def exigir(ok, motivo):

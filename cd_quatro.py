@@ -16,7 +16,9 @@ import cd_analisador
 import cd_iso
 import cd_ps3 as pacote
 import cd_rath as ra
+import cd_cheats
 import cd_scripts as vm
+import cd_semgigante
 import cd_slots
 import cd_xiso
 
@@ -76,23 +78,139 @@ def pesos_ps3(pele, brutos, ossos):
     return [achados[b[:24]] for b in brutos]
 
 
-def textura_ps3(src, referencia, chave):
+# Textura do Quatro Braços: até o teste 35, 64x128 (cada bloco de 4x4 do nível 256x512 do PS3 virava um ponto).
+# Agora 128x256 (o nível 256x512 decodificado inteiro e reduzido 2x2), 4 vezes mais pontos. O UV da malha tem 128
+# passos (byte 0..127, como nas malhas do jogo), ou seja, 1 ponto na largura e 2 na altura; a textura do PS3 tem
+# margem em volta das partes. O jogo aceita texturas de até 512x512 (gtex_s.psp). Custa ~24 KB, pagos com folga
+# pelas animações enxugadas (enxugar_animacoes).
+TEXTURA = (128, 256)
+
+
+def textura_ps3(src, referencia, chave, larg=TEXTURA[0], alt=TEXTURA[1]):
     exigir(struct.unpack_from(">3H", src, 4) == (0x11c, 512, 1024), "Textura inesperada")
     mip = 128 + 512*1024//2            # o nível de 256x512, sem embaralhamento
     exigir(len(src) == mip + 256*512//2, "Textura incompleta")
-    pixels = bytearray()
-    for k in range(64*128):            # cada bloco de 4x4 vira um ponto da textura de 64x128
+    exigir(256 % larg == 0 and 512 % alt == 0 and 256 // larg == 512 // alt, "Tamanho de textura inválido")
+    W, H = 256, 512
+    cheia = [None] * (W * H)
+    for k in range(W // 4 * H // 4):   # blocos DXT1 de 4x4, em linhas
         a, b, bits = struct.unpack_from("<HHI", src, mip + 8*k)
         u, v = ra.rgb565(a), ra.rgb565(b)
         if a > b:
             cores = [u, v] + [tuple((m*i + (3-m)*j)//3 for i, j in zip(u, v)) for m in (2, 1)]
         else:
             cores = [u, v, tuple((i+j)//2 for i, j in zip(u, v)), (0, 0, 0)]
-        amostras = [cores[(bits >> (2*n)) & 3] for n in range(16)]
-        pixels += bytes(sum(c)//16 for c in zip(*amostras)) + b"\xff"
+        bx, by = k % (W // 4), k // (W // 4)
+        for n in range(16):
+            cheia[(4*by + n // 4) * W + 4*bx + n % 4] = cores[(bits >> (2*n)) & 3]
+    f = W // larg                      # média de f x f pontos
+    pixels = bytearray()
+    for y in range(alt):
+        for x in range(larg):
+            amostras = [cheia[(f*y + j) * W + f*x + i] for j in range(f) for i in range(f)]
+            pixels += bytes(sum(c) // len(amostras) for c in zip(*amostras)) + b"\xff"
     cab = bytearray(referencia[:128])
-    struct.pack_into("<I", cab, 44, chave)
-    return bytes(cab) + ra.cd_texturas.codificar(64, 128, pixels, 8, True, bytes(1024))
+    struct.pack_into("<HH", cab, 6, larg, alt)
+    cab[10], cab[11] = larg.bit_length() - 1, alt.bit_length() - 1
+    struct.pack_into("<HHI", cab, 40, larg, alt, chave)
+    return bytes(cab) + ra.cd_texturas.codificar(larg, alt, pixels, 8, True, bytes(1024))
+
+
+# Animações: o PS3 guarda bem mais chaves que o PSP (o bloco 9 do Quatro Braços tinha 315 KB de trilhas, contra
+# 220 KB do pacote inteiro de animações do Humungossauro). Tira as chaves que a interpolação entre as vizinhas
+# reproduz (rotação: 1 - |q1.q2| < TOL_ROT, ~0,7 grau; posição/escala: TOL_POS), como no XLR8 do PoE. A tabela, a
+# ordem e o número de trilhas ficam iguais (os cabeçalhos apontam pela posição); eventos ficam como estão.
+TOL_ROT, TOL_POS = 2e-5, 1e-3
+
+
+def _lerp(a, b, u, rot):
+    if rot and sum(x * y for x, y in zip(a, b)) < 0:
+        b = tuple(-y for y in b)                     # mesmo hemisfério (o caminho curto)
+    v = tuple(x + (y - x) * u for x, y in zip(a, b))
+    if rot:
+        n = sum(x * x for x in v) ** 0.5 or 1.0
+        v = tuple(x / n for x in v)
+    return v
+
+
+def _perto(a, b, rot):
+    if rot:
+        na = sum(x * x for x in a) ** 0.5 or 1.0
+        nb = sum(x * x for x in b) ** 0.5 or 1.0
+        return 1 - abs(sum(x * y for x, y in zip(a, b))) / (na * nb) < TOL_ROT
+    return max(abs(x - y) for x, y in zip(a, b)) < TOL_POS
+
+
+def _reduzir(chaves, rot):
+    """Tira chaves sem perder forma: um trecho i..j só é aceito se TODAS as chaves do meio ficam dentro da
+    tolerância da interpolação entre i e j. (A versão que só olhava as vizinhas acumulava erro em movimentos
+    curvos: até 88 graus no Quatro Braços.)"""
+    n = len(chaves)
+    if n <= 1 or all(_perto(chaves[0][1], c[1], rot) for c in chaves):
+        return chaves[:1]
+    saida, i = [chaves[0]], 0
+    while i < n - 1:
+        j = i + 1
+        while j + 1 < n:
+            (fa, a), (fb, b) = chaves[i], chaves[j + 1]
+            if not all(_perto(_lerp(a, b, (chaves[m][0] - fa) / ((fb - fa) or 1), rot), chaves[m][1], rot)
+                       for m in range(i + 1, j + 1)):
+                break
+            j += 1
+        saida.append(chaves[j])
+        i = j
+    return saida
+
+
+def trilha_enxuta(z):
+    import cd_anim_cosmic as ac
+    t = ac.tipo(z)
+    if t == ac.ROTACAO:
+        k = ac.ler_rotacao(z)
+        exigir(ac.gravar_rotacao(k) == z, "Trilha de rotação que não se regrava igual")
+        return ac.gravar_rotacao(_reduzir(k, True))
+    if t in (ac.POSICAO, ac.ESCALA):
+        k = ac.ler_vetor(z)
+        exigir(ac.gravar_vetor(k, t == ac.ESCALA) == z, "Trilha de posição que não se regrava igual")
+        return ac.gravar_vetor(_reduzir(k, False), t == ac.ESCALA)
+    return z
+
+
+def enxugar_animacoes(pac):
+    import cd_spav
+    b9 = cd_spav.blocos(pac)[9]
+    novo9 = cd_spav.regravar(b9, {h: trilha_enxuta for h, _, _, _ in cd_spav.entradas(b9)})
+    exigir([(h, fl) for h, fl, _, _ in cd_spav.entradas(novo9)] == [(h, fl) for h, fl, _, _ in cd_spav.entradas(b9)],
+           "A tabela das trilhas mudou")
+    return cd_spav.regravar(pac, {9: novo9})
+
+
+G_FA_PS3 = "cd_trabalho/fa/g_fa.ps3"     # o pacote do Quatro Braços do PS3, extraído (fora do GitHub)
+
+
+def saidas_melhor(f, indice, novos=None, caminho_ps3=G_FA_PS3):
+    """{caminho: g_fa.psp melhorado} para todas as cópias (vazio se a ISO não tem o Quatro Braços ou se falta o
+    pacote do PS3). Tem de vir ANTES do gorro (cd_gorro põe as cores do gorro na textura)."""
+    novos = novos or {}
+    copias = sorted(n for n in indice if n.endswith("/g_fa.psp"))
+    if not copias or not Path(caminho_ps3).exists():
+        return {}
+    pac = novos.get(copias[0]) or ra.ler_arquivo(f, indice, copias[0])
+    if 0xDC07749A not in dict(pacote.ler(pac)[0]):
+        return {}                                   # o g_fa.psp original do PSP (sem o modelo do PS3)
+    novo = melhorar(pac, Path(caminho_ps3).read_bytes())
+    return {n: novo for n in copias}
+
+
+def melhorar(pac, ps3, textura_id=0xDC07749A):
+    """g_fa.psp já montado (de qualquer versão) com a textura em TEXTURA e as animações enxugadas."""
+    import cd_spav
+    x = pacote.ler(ps3)
+    b0 = cd_spav.blocos(pac)[0]
+    antiga = cd_spav.itens(b0)[textura_id][0]
+    cor = textura_ps3(dict(x[0])[textura_id], antiga, textura_id)
+    pac = cd_spav.regravar(pac, {0: cd_spav.regravar(b0, {textura_id: cor})})
+    return enxugar_animacoes(pac)
 
 
 def montar_pacote(ps3, hm, ataques, personagem, fev, fsb):
@@ -135,7 +253,7 @@ def montar_pacote(ps3, hm, ataques, personagem, fev, fsb):
     subs += [(k, hm[q:q+n]) for k, q, n in pacote.subpacotes(hm, "<")[1] if k == 14]
     subs += [(k, pacote.converter_sub(ps3, q, n, k))
              for k, q, n in pacote.subpacotes(ps3, ">")[1] if k in pacote.MANTER]
-    resultado = ra.fechar(subs, hm)
+    resultado = enxugar_animacoes(ra.fechar(subs, hm))
     r = pacote.ler(resultado)
     exigir(len(r[13]) == len(x[13]) and len(r[9]) == len(x[9]), "Animações incompletas")
     ra.conferir_pacote(r, p)
@@ -230,7 +348,7 @@ def controles(d):
 
 # ---------- ISO ----------
 
-def gerar(xbox, ps3, psp, destino, caixas=False, slots=False):
+def gerar(xbox, ps3, psp, destino, caixas=False, slots=False, cheats=False):
     disco = cd_xiso.Disco(xbox)
     try:
         arquivos = {c.lower(): (s, n) for c, s, n in disco.arquivos()}
@@ -274,7 +392,11 @@ def gerar(xbox, ps3, psp, destino, caixas=False, slots=False):
                 d = d.replace(struct.pack("<I", h), struct.pack("<I", HABILIDADES_HM))
             saidas["scripts/gld_psp.ds"] = d
         if slots:       # Ben + R + SELECT: segunda página da roda com os dois
-            saidas["scripts/globals.ds"] = cd_slots.aplicar(saidas["scripts/globals.ds"])
+            saidas["scripts/globals.ds"] = cd_slots.aplicar(saidas["scripts/globals.ds"], cheats)
+        if cheats:      # primus = Rath, classic = Quatro Braços; os atalhos antigos (alien + R + SELECT) saem do ar
+            exigir(slots, "--cheats precisa de --slots")
+            saidas["scripts/frontend.ds"] = cd_cheats.liberar_nos_cheats(ler_p("scripts/frontend.ds"))
+            saidas["scripts/globals.ds"] = cd_semgigante.sem_gigante(saidas["scripts/globals.ds"])
     ra.gravar(psp, destino, indice, saidas, ("g_ra.psp", "g_fa.psp"))
 
 
@@ -283,5 +405,7 @@ if __name__ == "__main__":
     for arg in ("xbox", "ps3", "psp", "destino"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--slots", action="store_true", help="Ben + R + SELECT troca a página da roda")
+    parser.add_argument("--cheats", action="store_true",
+                        help="Rath e Quatro Braços só depois dos cheats primus e classic (precisa de --slots)")
     parser.add_argument("--caixas", action="store_true", help="os dois também empurram caixas")
     gerar(**vars(parser.parse_args()))

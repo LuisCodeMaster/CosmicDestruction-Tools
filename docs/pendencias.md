@@ -106,15 +106,50 @@ como aliens comuns no `switch_form_update`; SELECT com eles volta para o Ben. Su
 gigante" do R + SELECT. Testes: `testes/slots.py`. Testado no PPSSPP: funciona. Ainda não se sabe
 o que acontece ao carregar um save gravado com a página 2 aberta.
 
-## Aliens do Protector of Earth (PSP): parado na descompressão
+## Aliens do Protector of Earth (PSP): compressão decifrada (23/12)
 
-ISO `Ben 10 - Protector of Earth (USA).iso`. Recursos em `usrdir/*.r4s` (assinatura `BIGB`,
-versão `0xA3`); `99_99.r4s` e `99_93.r4s` citam Heatblast, XLR8, Cannonbolt, Wildvine e Four Arms.
-Os dados são comprimidos por método próprio: byte de controle `< 0x20` = `controle+1` literais;
-`>= 0x20` = repetição (codificação ainda desconhecida; não é LZO, LZF/FastLZ puro nem deflate).
-`sysdir/boot.bin` é um ELF sem cifra (o cabeçalho `BIGB` é conferido em `0x822AC`), mas a rotina de
-descompressão ainda não foi achada. Depois dela ainda faltam os formatos de modelo, esqueleto,
-animação e efeitos.
+ISO `Ben 10 - Protector of Earth (USA).iso`. Recursos em `usrdir/*.r4s` / `*.r4m` (assinatura `BIGB`, versão `0xA3`).
+**`cd_r4s.py` descomprime os 352 arquivos** exatamente nos tamanhos do cabeçalho (decifrado comparando o arquivo com
+a memória do save state). Cabeçalho em `0x7C`: tamanho sem compressão, 0, bloco 1 descomprimido, bloco 2
+descomprimido, bloco 1 comprimido, bloco 2 comprimido; dados a partir de `0x1FC`. Controle `c`: `0x00-0x3F` = `c+1`
+literais; `0x40-0x7F` = repete o byte seguinte `(c&0x3F)+2` vezes; `0x80-0xFF` = cópia de `(b2&0x0F)+2` bytes a
+`0x801 - (((c&0x7F)<<4)|(b2>>4))` bytes atrás.
+
+O bloco descomprimido é uma imagem da memória com deslocamentos no lugar dos ponteiros (o jogo só corrige os
+ponteiros ao carregar). Malhas: cabeçalho de 0x40 bytes (`u32` posição dos vértices = cabeçalho + 0x40, `u32`
+quantidade, 0, limites em float) seguido dos vértices, tipo `0x1C5A2` (36 bytes: 8 pesos de 8 bits, UV de 16 bits,
+normal de 8 bits, posição float), anotado na tabela de cada modelo. `05_10.r4s` ("Hero Viewer") tem 23 grupos de
+malhas: grupo 16 = XLR8 e 17 = Chama (conferidos com os save states), bola = Bala de Canhão, ombros largos =
+Quatro Braços, 6/21/22 parecem o Ben. Parte das malhas está no espaço do osso: falta o esqueleto para montá-las.
+**Lobisben (Wildmutt) não existe no PoE**: só aparece como nome de vídeo dos extras e numa fala. Cipó Selvagem
+(Wildvine) é jogável (`99_99.r4s` etc.); falta identificar o grupo dele.
+
+**Heróis jogáveis: `99_95.r4s`** (bloco 1, 6,2 MB) tem malhas, esqueletos, animações e efeitos dos seis heróis.
+- **Objetos** começam com uma etiqueta de tipo `0x62xxxx` (`0x623a54` = paletas de ossos, `0x62387c`/`0x623800` =
+  texturas). Cada malha tem um registro de 52 bytes no modelo: `?, 0, 0xff0003, limites, malha, 0, 1, índice, 0x1C5A2`.
+  Paletas de ossos: listas de 8 `u16` (os 8 ossos de cada desenho).
+- **Esqueleto**: cabeçalho `[... u16 n-1, u16 n, ptr+8, ptr ossos, ptr matrizes (logo depois dos ossos), identidade]`.
+  Osso = 64 bytes: nome (até 40 bytes), `u32` pai, primeiro filho, próximo irmão, posição local (3 floats).
+  Matrizes 4x4 (64 bytes) depois dos ossos (pose de ligação ou inversa: a conferir).
+  Esqueletos: `0x1cbc10` 43 ossos = **Cipó Selvagem** (o script de `walk` aponta para ele e os eventos são `WV_step`);
+  `0x1cdff0` 23 + `DBALL` 9 = Bala de Canhão; `0x1d0010` 35 (`D_tail1..5`, `M_mask`) = XLR8; `0x1d2290` 36 (`D_Fire`)
+  = Chama; `0x1d46b0` 40 = Quatro Braços; `0x1d7c70` 36 (`M omni display`) = Ben. Efeitos com malha e ossos próprios:
+  `XLR8Tornado`, `HBInfernoTornado`, `FireTendrils`, `HBcrescent`, `FATornado`, `Rock0..9`, `Cyclone`, `CBspinmesh`.
+- **Animação** (ex.: `walk` do Cipó Selvagem em `0x75260`): nome (32 bytes), `+0x20` máscara de ossos (64 bits),
+  `+0x38` duração, `+0x3c` 0.01, `+0x40` 0.1, `+0x44` `0x26002605`, `+0x4c` 3, `+0x50` ptr de 41 bytes por osso,
+  `+0x54` quantidade de chaves, `+0x58` ptr dos tempos (float, 0..1 normalizado, passo 0,025), `+0x5c..` ptrs dos
+  dados. **Decifrado (23/12), ferramenta `cd_poe.py`** (listar esqueletos/animações e desenhar quadros):
+  `+0x44` b1 = canais animados, b0 = parados. Lista de canais (int8): `v<0` = só rotação do osso `~v`; `v>=0` =
+  rotação e posição do osso `v`; animados primeiro. `+0x68`: rotações animadas, quadro a quadro, 32 bits por canal,
+  "três menores" (bits 0-1 índice do maior entre x,y,z,w; componentes de 10 bits nos bits 2-11, 12-21, 22-31,
+  `(v-512)/512/sqrt2`). `+0x6c`: rotações paradas (6 bytes, mesmo esquema com 15 bits nos bits 2-16, 17-31, 32-46,
+  `(v-16384)/16384/sqrt2`), alinhado a 4; quadro 0 com uma posição (3 floats) por canal na ordem da lista; depois,
+  por quadro, uma posição por canal com `v>=0`. `+0x70` (opcional): posição de cada quadro nesse trecho.
+  Conferências: 100% das chaves válidas e 99,9% com o maior componente omitido; ordem dos componentes pela
+  continuidade nas trocas de índice (0,969 contra <=0,73); rotações paradas = animadas em repouso (mediana 0,99998);
+  desenhos: caminhada do Ben e do Chama, corrida do XLR8 (cauda para trás), vinha do Cipó Selvagem esticando o braço.
+- Nomes: `walk`, `run`, `Idle_Combat`, `jump_*`, `block_*`, `hit_*`, combos `atk_l/ll/lll/h/hh/...`; do Cipó Selvagem
+  também `atk_s_swing_forward/backward` e `atk_s_hand_stretch_forward`. `99_99.r4s`: depois dos blocos, ~52 MB de áudio.
 
 ## Bala de Canhão (e outros) do Vilgax Attacks: em estudo
 
@@ -232,6 +267,10 @@ depois `cd_semgigante.py`). Próximas: B = A + Alien X (`cd_alienx.py`); D = B +
 
 **Escada A (S2 + Rath + Quatro Braços): NÃO congela** (usuário). Rath e Quatro Braços exonerados.
 `Escada B` = A + Alien X (`cd_alienx.py vilgax.iso A.iso B.iso`), A apagada para liberar disco.
+
+**CHEATS (22/12):** no jogo original `primus` (Rath) e `classic` (Quatro Braços) só agem em Xbox/PS3 e ligam `postmission.unlocked[9]` (uma fase). `cd_cheats.py` copia `cheatentered` (frontend.ds) tirando a checagem de plataforma e gravando `unlocked[18]`/`[19]`; `cd_slots.aplicar(..., cheats=True)` só mostra cada um na roda se o respectivo `unlocked` estiver ligado. A conferir no jogo: persistência no save (criptografado, não dá para ver daqui) e a tela de digitação do menu CHEATS.
+
+**CÂMERA (22/12):** `cd_camera.py ... 9.5 --altura 1.5` também sobe a câmera (multiplica o 2º número do registro, 2,0 e 2,25, hipótese: altura). Ao afastar de 6,25 para 9,5 sem subir, o ângulo cai de ~18° para ~12°. ISO de teste: `V11 (camera mais alta)`. Falta o usuário testar; a semântica do campo não foi confirmada.
 
 **KIT ATUALIZADO (22/12):** `cd_kit.py` ganhou a opção 8 (Rath e Quatro Braços: `cd_quatro.py --slots` sobre o mod; acha as ISOs do Xbox 360 e do PS3 na pasta pelo conteúdo) e a 9 (`cd_camera.py` 9,5). A 8 liga o Gigante e o Ben com golpes e desliga a intro da 1ª Ultimate (a configuração aprovada). `--tudo --sem=vozes` monta direto. `testes/rath.py` e `testes/quatro.py` reconhecem ISO com e sem os atalhos antigos. Defeito conhecido: abrir a página antes do evento de Ultimate de Roma pode prender a Ultimate.
 
@@ -422,3 +461,415 @@ animações no XLR8 (Macaco-Aranha tem quatro braços), ícones (são os do base
     cópia comprimida do inglês dentro de um CARC (`66a3111e`) que pode sobrepor a tradução.
 
 
+
+## Tela de escolha dos aliens da roda (24/12, protótipo `cd_tela_aliens.py`)
+
+`formassignmentselectionscreen_enter` (circdisp.ds) troca UM slot: lista `0x4C9C726B` = formas 1..10 fora dos outros
+slots (`0x2828F242`), menu circular com (10 - 3) opções; o 10 é o campo `0x39A39C8C` da tabela de aliens (o mesmo que
+separa as Ultimates 11..17), então não se mexe nele. O protótipo acrescenta formas já cadastradas (18 Rath, 19 Quatro
+Braços) e conta as opções pelo tamanho da lista. A testar: se a tela comporta mais opções, se o jogo aceita a escolha e
+se o save guarda formas acima de 10. Se der certo: aliens do Omniverse como formas 20+ com cadastro próprio e os 10
+originais de volta. Histórico: `cd_novos.py` (troca por página própria no meio da fase) congelava inimigos.
+**Resultado (usuário, 24/12): deu certo** — a tela mostra 9 opções, o Rath/Quatro Braços entram na roda, a fase segue
+normal e o save guarda a escolha. Ícones e holograma da tela são figuras prontas (mostram os aliens originais).
+
+**Formas novas (`cd_formas_novas.py`, em teste):** cadastro de um alien = bloco em `gformdata[forma]` (no `globals.ds`,
+função `0xBA0E7CA4`, um bloco por alien): `0x937AB034` = definição de personagem, `characterfile` = pacote, golpes
+(`atk_xx.ddf`), `0x89D9800B` = função de transformação, `0x1F380178` = nome (texto), ícone, melhorias, 4 especiais.
+`char.ddf` usa o formato de registros do `psp.ddf`: 73 definições de personagem de 460 bytes, nome no início e
+código da malha no byte 36. A transformação grava `gcurrentcharacter = tabela.<campo>` e passa o campo a uma função
+nativa: é clonada com o campo e o personagem novos. Pacote novo = pacote do alien-base com a malha do Omniverse e
+**código de malha próprio** (`cd_chama.montar(raiz_nova=...)`; o código aparece só nas chaves dos blocos 3, 4 e 22 e
+nos dados do bloco 3), para o alien-base e o novo poderem estar na roda juntos. Formas 20-25 = Fera, Feedback,
+Diamante, Gravattack, Arctiguana, Bloxx. A regra "18/19 = alien comum" do cd_slots foi ampliada por igualdades
+(não por "maior que", que falharia com nil). Habilidades de exploração do alien-base não passam para o clone.
+**Travamento ao abrir a lista (1º protótipo):** o `psp_us.txt` está ordenado por (código % 400) — 400 "baldes";
+textos novos acrescentados no fim quebram o índice e a tela travava ao buscar o nome dos aliens novos (as opções
+depois da 8ª mostram o nome). Agora os textos novos entram no balde certo (`cd_formas_novas.textos`).
+**Mais testes (usuário, 24/12):** A (Fera forma 20 na lista) trava; B (novos só cadastrados) abre; C (Fera forma 16)
+trava; D (sem personagem e sem texto novos) abre, e os dois "Terraspin" viram Fera (mesma malha); E (só texto novo)
+trava; F (só personagem novo) abre; G/H/I (nomes em textos reaproveitados) travam. **Causa real:** o campo
+`0x1F380178` não é nome: a tela (`0xa95e2870`) usa o código como **textura** (a figura do alien) e a carrega sob
+demanda; um código que não é de textura existente trava a tela esperando a imagem (o B abriu com 1283 textos, então
+o número de textos não importa). A v4 (figura do alien-base) funcionou: 15 opções na lista (usuário, 24/12).
+**Figuras próprias (v5, não testada):** figura 64x64 (`0x1F380178`) e holograma 128x128 (`0xBDAA86C4`) ficam no
+`gtex_s.psp` (global + 8 cópias l_*, todas iguais): spav com tabela de 168 baldes (`código % 168`, início de cada
+balde em 0x40), entradas de 12 B a partir de 0x2E0, dados alinhados em 128 a partir de `w[7]`; textura de 8 bits com
+paleta e cabeçalho de 128 B (código em +44). O holograma vem de `0xB09930D3(índice)` no cadastro (chamada `op 0x20`,
+destino no imediato); no clone a chamada vira uma constante. `cd_figuras.py` desenha as duas do modelo do Omniverse
+e as acrescenta (remontar sem novas reproduz o arquivo byte a byte). `--sem-figuras` regera a v4.
+v5 testada (usuário): figuras certas na tela de escolha, mas a **roda dentro da fase** usa outro campo, o ícone
+32x32 `0x51495193`, que fica no `global/global.psp` (contêiner spav com 5 pacotes; as texturas estão no pacote de
+código 0, 208 baldes). v6: ícone próprio (`cd_figuras.icone`, `acrescentar_no_conteiner`). Testada: ok.
+**Crash ao carregar a fase com Fera+Feedback+Diamante+Gravattack** (PPSSPP: Invalid Memory Access em 0x0000000c).
+Não é memória (a combinação original mais pesada, ts+bc+sm+wh, tem 2,33 MB; esta tem 2,18 MB). O Feedback e o
+Diamante herdavam o Ultimate do Gelo/Humungossauro (`0x461241eb` = TABELA().`0xbce02525` = 15/12). v7: o clone
+fica sem Ultimate (a leitura vira `nil`). Atenção: em `op 0x17` ("rB = rA.campo") o destino é B.
+**v7 travou igual** (mesmo PC 08940a4c): o Ultimate não era a causa. Análise do executável descriptografado
+(PPSSPP `memstick/PSP/SYSTEM/DUMP/ULUS10542_EBOOT.BIN`, PRX carregado em 0x08804000; capstone):
+`0x08927a90` percorre 5 códigos do registro do personagem (+0x48), acha o esqueleto (recurso tipo 12) com
+`0x088acf60`, e o copia com `0x0893c1d4` -> `0x0893c170` -> reserva `0x089449fc` (área de memória atual; devolve 0
+se não cabe). O resultado vai para +0x340 sem conferência, e `0x089409bc` (matrizes dos ossos: ossos de 44 B a
+partir de +0xc, pai em +0x28) lê o nulo. **É falta de memória.** As malhas do Omniverse (~62 KB, 2000 triângulos)
+eram maiores que as dos aliens-base (25-51 KB). v8: nível de detalhe 2 do Omniverse e limite de triângulos até a
+malha e o pacote ficarem <= os do alien-base (`cd_chama.montar(max_triangulos=)`). O `gtex_s.psp` é lido sob
+demanda (`global/gtex_s` no executável), então as figuras quase não pesam.
+**v8 travou no carregamento do Coliseu; v9 (= v8 com tutorial intacto) carregou:** a 1ª retirada do tutorial chamava
+o callback na hora, durante o carregamento. Agora (`cd_sem_tutorial`) a fala vira `createtimer(callback, 1, 1)`.
+**v10 quebrou na 1ª transformação** (0x08928d84, acesso a 0xffffffff): passei o nome do alien-base a
+`person.0xb91d451b`; o executável (0x08823f78 -> 0x08837794 -> cache de 8 personagens 0x08837fa0) acha o personagem
+e o pacote por esse nome. O alien novo tem de passar o próprio campo (no Eco Eco o nome é outro, 0x8ef2a54b).
+**Estado salvo da v11 (23/12, Coliseu, antes de transformar, roda Fera/Bloxx/Gravattack/Feedback):** 820 KB livres;
+g_fe, g_bx e g_gv na memória e **nenhum sinal do g_fb** (nem na tabela de arquivos). A roda é carregada por
+`0xc61ae271` (descarrega tudo e carrega até 4; chamada por misscr premission, circdisp, Ultimate e pelo mod). O
+Feedback (base Gelo, 633 KB, o maior) era o último e não entrava; o jogo o carregava na transformação e a memória
+acabava na troca seguinte. v12: Feedback sobre o Eco Eco (476 KB). Os 6 novos agora têm 446-504 KB.
+**XLR8 com os golpes do PoE (pedido 23/12):** g_sm tem 53 animações num esqueleto de 61 ossos; o XLR8 do PoE tem 57
+num de 35 (combos l/h, pulo, especiais S/SS, defesa, reações). Sem equivalente no PoE: teia/agarrar, beiradas,
+interagir, troca para Ultimate. O modelo do XLR8 veio da RAM de um estado do PoE com pesos nativos (até 8 por vértice).
+**Formato do esqueleto do Cosmic (recurso 12, ex. g_sm 2920 B):** u16 capacidade, u16 nº de ossos, u8 7, u8 nº de
+encaixes (7), u32 código do esqueleto (0x69e2a214 = o +0x54 dos cabeçalhos de animação); ossos de 44 B a partir de
++0xc: quatérnio (x,y,z,w), posição (3f), escala (3f), u8 pai (0xff = raiz), u8 ?, **u16 número do osso**; depois
+nº de encaixes × 32 B. **Animação:** código = crc32(nome nativo + "_" + nome), ex. "spidermonkey_idle_01"; a lista de
+64 u16 em +0x58 são NÚMEROS DE OSSO (não posições); +0xd8 = por canal (translação, rotação, escala) = índice na
+lista do bloco 9 (-1 = sem trilha). Trilha de rotação: u16 0x0210, u16 0x0210, u16 n, u16 n, n × 8 B (a decifrar).
+**v12, Bloxx -> Fera:** quebrou em 0x08928d84 (esqueleto d8a466cb do Fera não achado na tabela global 0x088acf60).
+Suspeita: os aliens novos usam os MESMOS códigos de recurso do alien-base (esqueleto, animações, materiais); se o
+pacote do alien-base entra e sai da memória, os códigos somem da tabela. Falta um estado salvo depois do Bloxx.
+**Teste ao vivo no PPSSPP (depurador remoto, 23/12; desfeito a pedido do usuário):** os aliens da roda ficam na
+"Volatile File Heap" (0x08566000, 0x29a000 = 2,7 MB, na memória extra de 4 MB) quando a fase começa pelo START da
+pré-missão: os 4 couberam. Trocando a roda pela bolinha e entrando direto, a Volatile ficou VAZIA e os pacotes foram
+para a memória principal: g_fe, g_ag e g_bx couberam, o g_fb não, e transformar nele quebrou na hora (0x08940a4c).
+O START liga `0x122e3b4c` (misscr 9542c42d) e o `premission_exit` -> `d842f5e1` recarrega a lista `0xd02e0098`; a
+tela da roda (circdisp c2be66ae) só copia a escolha para essa lista. v13: `characterpresetscreen_exit` liga a marca
+(`cd_formas_novas.recarregar_na_pre_missao`). O `gtex_s.psp` fica inteiro na memória principal (0x08fefe80): os
+hologramas novos (105 KB) saíram (opção `--hologramas`); figuras e ícones próprios ficam.
+**`cd_anim_cosmic.py`:** lê e grava trilhas, cabeçalhos e esqueletos; refaz byte a byte 44.686 trilhas de 15
+pacotes, 487 cabeçalhos e 10 esqueletos. **PoE XLR8 ("M_mask", 25 malhas):** o registro da malha tem em +0x2C o
+ÍNDICE da paleta (não ponteiro); paletas no objeto `0x623a54` logo antes do modelo (7 listas de índices de osso do
+esqueleto 0x1d0010); malhas rígidas: osso em `(w2 >> 16) & 0xff`. As matrizes depois dos ossos são a INVERSA da pose
+de ligação (posições locais conferem com erro 0); pose de ligação com Y para cima, XLR8 olhando para -z.
+**XLR8 com o esqueleto e as animações do PoE (`cd_xlr8_poe.py`, teste 1 gerado em 23/12, falta testar):**
+- Convenções conferidas: Cosmic guarda o CONJUGADO do quatérnio, mundo = pai x local (malha de 4 aliens; pés no
+  chão no idle); cabeçalho de animação = 0xd8 + 12 x canais, cada canal 3 x i32 (posição, rotação, escala).
+- A matriz da raiz do PoE é um ESPELHO (troca Y e Z): os ossos/animações vivem no espaço do esqueleto (Z para
+  cima, olhando para -Y); para o Cosmic, -90 graus em X. A raiz do Cosmic fica sem rotação (w de 8 bits +
+  deslocamento de 120 do D_ROOT na supervelocidade davam erro de 0,34) e o giro vai para os filhos dela.
+- `+0x38` da animação do PoE é a VELOCIDADE (duração = 1/valor). Pesos do vértice `0x1C5A2` = 8 x u16.
+- Paletas de ossos ficam DEPOIS do modelo (0x2992e0). 3 texturas (64x64, 32x64, 32x32) num atlas 64x128.
+- Conferido: pose de ligação erro 1e-6; animações lidas do pacote final x PoE: erro máximo ~0,018 (altura 1,27);
+  encaixes 134, 66, 65, 97, 98, 39, 40 mantidos; pacote 527 KB (antes 653 KB); desenho das poses coerente.
+- Teste 1 (usuário): afundado ~0,9 no chão. A posição animada do PoE é DESLOCAMENTO sobre a de repouso
+  (corrigido também em `cd_poe.mundo`). Teste 2: de pé, mas o rosto sumia de frente e aparecia de costas: desfazer
+  o espelho da raiz inverte o sentido dos triângulos; com (0,2,1) só 0,2% concordavam com as normais, com (0,1,2)
+  99,8%. Teste 3 gerado com as duas correções.
+- Teste 3 (usuário): modelo certo; "dá um ataque e ele dá outro em seguida" (as voltas `_out` estavam com
+  OUTROS ataques do PoE) e "às vezes não pega" (eventos só escalados pela duração: o impacto do PoE ficava
+  longe do acerto). Teste 4: o PoE guarda eventos na animação (+0x4c quantidade, +0x74 lista de 12 bytes:
+  nome, f32 tempo normalizado; `Impact_L`, `Impact_R_Foot`, `Impact_Tail`, `Combo_On/Off`...). O movimento do
+  PoE é reamostrado no comprimento do Macaco-Aranha com o impacto no quadro do acerto (`TEMPOS`), a volta é o
+  resto do mesmo movimento (`VOLTAS`, emenda com diferença 0) e os eventos do Macaco-Aranha ficam intactos.
+  Conferido no pacote: membro mais esticado no quadro do acerto (±1-2) em todos os 12 golpes; 487 KB.
+- Supervelocidade (pedido do usuário para os puzzles do Eco Eco): `cd_xlr8_turbo.py`, R + bolinha liga e
+  desliga `person:setspeedfactor(2.0)` e `setanimationspeed(1.4)` (as fases usam o setspeedfactor no flash
+  da granada). Conferido no simulador (testes/simulador.py) pelo caminho real switch_form_update ->
+  luis_f_roda -> luis_f_turbo.
+- Teste 4 (usuário): liga/desliga ok, mas o chute do macaco tocava junto; cabeçadas não acertavam; XLR8 lento
+  nos dois modos; corrida da supervelocidade pouco natural; pediu as vozes do XLR8. Teste 5:
+  - Botões dos especiais: psp.ddf 0x45bb6cdb = (botão, precisa de R, máscara): attack 0x200000, special1
+    0x200000, special2 0x100000, special3 0x40000, special4 0x80000; máscara = botão do PSP << 6, ou seja
+    quadrado (socos rápidos), X (fúria), triângulo (teia), BOLINHA (chute). O 0x8a6bfd0f (golpes do Macaco-Aranha,
+    chamado pela transformação 0x91b89ffb) ganha uma cópia no fim sem o especial 4.
+  - Tabela de animações (player.ddf 0x0c53101c, passada pela transformação a person:changeanimtable): entradas
+    (estado, animação, 0, 0, referência, mistura, 0); a animação toca em velocidade/referência (conferido pelo pé
+    apoiado do Macaco-Aranha). XLR8: corrida 6,5, andar x1,45; tabela nova luis_xlr8_turbo_anims com a corrida da
+    supervelocidade do PoE (Atk_S_Idle -> spidermonkey_turbo_run_01, referência 30) trocada no R + bolinha.
+  - Velocidade 13 (era 10), supervelocidade x2,5. Alcance (campo 17 do atk_sm.ddf): cabeçada 0 -> 1,0 etc.
+- Vozes do XLR8 no PoE: só gemidos e efeitos no bloco dos heróis (99_95.r4s, cabeçalhos RIFF de 108 bytes com
+  formato 0x0600 = VAG ADPCM, o mesmo codec dos bancos FSB4 do PSP; atk1-6, jumpxrt1-5, hitreact1-5, falls,
+  speed1-4, whoosh_run, headbutt, spin). Falas ("XLR8!") não estão nos .r4s/.r4m; talvez só nos vídeos .pmf.
+  Falta: achar onde ficam os dados das amostras e qual grupo é do XLR8.
+- Teste 5 (usuário): sons ainda do Macaco-Aranha; quer só golpes do XLR8; corrida da supervelocidade bugava
+  (Atk_S_Idle, 4 quadros); quer que ele patine rápido. Teste 6 (sons: hoje `cd_sons_poe.py`):
+  - Dados dos sons do PoE: trecho sem compressão do .r4s (3º bloco do cd_r4s.abrir), na posição do "strm" + 3
+    (blocos VAG em 3 + 16k). Grupo do XLR8: bancos exert (atk1-6, hitreact1-4, jump1-4), Speedspin, run, jet,
+    energyexplo, portal, pummel, headbutt, smallspin (entre rock_shower do Bala de Canhão e firesurf do Chama).
+  - Banco do personagem = g_sm.psp bloco 24 (FEV + FSB4 VAG, 31 amostras; os eventos apontam pela posição):
+    23 amostras trocadas pelos sons do XLR8 (VAG copiado sem recodificar); passos/pousos ficam.
+  - Falas do Macaco-Aranha (vo_<fase>.ds 0x9d7f743d: name_callout e defeat) caladas (o PoE não tem falas do XLR8).
+  - Golpes: R + X = tornado (Atk_SH_Start/Stop); R + triângulo = registros do tiro de teia com a cópia do chute
+    (Atk_SS1/SS2); 7 variantes do atk_sm.ddf com animações novas (atk_llh, atk_lls, atk_hh, Atk_SS3, atk_hhh,
+    atk_jump_s_hit, Atk_SL). Supervelocidade: tabela com a corrida normal (patinada) e referência 26.
+  - A habilidade de teia (balançar/puxar) continua: as fases do Macaco-Aranha dependem dela.
+- Teste 6 (usuário): R + X não fazia nada; o chute "de baixo para cima" não pegava; pediu as vozes do Quatro Braços
+  e do Chama. Teste 7:
+  - 0x8a6bfd0f só registra um especial se o nível da melhoria (upgrades.spidermonkey.0x4c6b3fe3[n]) for 0/1/2;
+    sem a melhoria, nada. A cópia do mod registra o nível 1 dos especiais 1 a 3 nesse caso (conferido no
+    simulador com -1, nil, 0/1 e 2: sem repetição e sem o chute do macaco).
+  - atk_llh (variante do 2º golpe): no PoE o XLR8 sobe com o inimigo lançado (quadril até 4,9); quadril limitado.
+  - `cd_sons_poe.py` (no lugar do cd_xlr8_sons.py): grupos do PoE Chama (firesurf..S) e Quatro Braços
+    (4armsgrunt..rockbreak) nos bancos do g_sf.psp (Fogo Fátuo, 21 amostras) e g_fa.psp (10); falas do Fogo Fátuo
+    (vo 0x2b2ac5c8) caladas; as do Quatro Braços (0x6b894905, "fourarms_name_callout_01") ficam. Sons acima de
+    11025 Hz reamostrados (Chama: 8000) para nenhum pacote crescer.
+- Teste 7 (usuário): só os pés do XLR8 não davam dano; quer o combo longo (atk_coop) no R + X. Teste 8:
+  as "armas" dos golpes são pontos de encaixe (97/98 mãos, 65/66 pés; ver formatos.md) ligados por marcas dos
+  eventos. Os chutes herdavam os eventos de golpes de mão do Macaco-Aranha e o 65 estava na cauda do XLR8: o 65
+  foi para o pé esquerdo e cada golpe liga o membro das marcas Impact_* do PoE (`eventos_armas`).
+- Teste 8 (usuário): "às vezes o golpe não atinge a área de acerto do inimigo"; quer o R + triângulo de volta como
+  até o teste 5 (golpe de cabeça); quer o XLR8 "como original": golpes funcionando, nada do Macaco-Aranha,
+  movimentos naturais. Teste 9:
+  - R + triângulo: registros originais do tiro de teia com Atk_SL (TIRO_PARA_CHUTE vazio).
+  - Zona de dano (0x40000..0x8000) acrescentada nos golpes corpo a corpo que não tinham (`com_zona`), do quadro
+    em que a arma liga até o que desliga: os golpes com zona (cauda, cabeçada) sempre acertaram.
+  - Alcance (campo 17) dos golpes normais = ponto mais à frente do XLR8 no quadro em que a arma liga (`alcances`),
+    mínimo 0,8, só aumentando; os especiais ficam.
+  - Exploração (beiradas, teia, interagir): animações do Macaco-Aranha redirecionadas para o esqueleto do XLR8
+    (`redirecionar`: rotação no mundo relativa à pose de ligação, pelos números de osso iguais).
+  - A teia continua: as dicas das fases pedem a teia do XLR8 (gancho, alavanca, andaime, corrimão).
+  - Teste 9 (usuário): "acerta bem mais a área de acerto quando está mais rápido"; quer um golpe melhor no
+    R + triângulo. Teste 10: nenhuma animação de golpe do Cosmic tem avanço na raiz (conferido no Macaco-Aranha,
+    Humungossauro e Fogo Fátuo): o jogo aproxima o personagem pela velocidade dele. luis_f_turbo agora aplica
+    setspeedfactor(2,5) enquanto person:isattacking() (e volta a 1 depois). R + triângulo = tornado do XLR8
+    (Atk_SH_Start/Stop) em cópias dos registros da fúria (TIRO_PARA_TORNADO).
+  - Teste 10 (usuário): chutes ainda sem dano na velocidade normal; R + X e R + triângulo "não modificados".
+    Teste 11: as armas do REGISTRO (campos 26..33: mão E, mão D, pé E, pé D; cada uma = efeito liga/desliga)
+    decidem o que acerta: os golpes normais do Macaco-Aranha deixam vazio (= mãos) e o único com pé, o chute do
+    macaco, preenche o pé direito com (0x8d0fbaab, 0xfff06adf). Cada golpe do XLR8 recebe as armas dos membros das
+    marcas Impact_* do PoE (`membros_das_animacoes`); especiais giratórios (tornado, combo longo): mãos e pés.
+    Lembrete ao usuário: o atk_sm.ddf e os scripts são lidos ao ligar o jogo; um estado salvo (save state) de
+    versão anterior traz os golpes antigos.
+  - Teste 11 (usuário): "às vezes o golpe não pega; melhor uma hit box maior". Teste 12: tabela dos campos da ficha
+    person achada no EBOOT (formatos.md); melee.targetradius (byte 728) do XLR8 = 2,0 (era 1,0 em todos).
+  - Teste 12 (usuário): ainda acerta melhor na supervelocidade. Tabela dos campos de golpe achada no EBOOT
+    (formatos.md): 13 attackdist, 17 attackRange, 20/21 travelAnimSpeed/travelSpeed, 26..35 só efeitos das armas,
+    36/37 activatecollision/deactivatecollision. Teste 13 (o usuário escolheu 1 + 2 + 4): aproximação 2,5 em todos
+    os golpes; attackdist dos golpes normais = distância medida no XLR8; sem o preenchimento das armas, attackRange
+    original e sem o fator por person:isattacking. Ficam: raio de acerto 2,0, eventos por membro, zona de dano.
+    Plano B: fator de velocidade sempre ligado com a velocidade-base dividida pelo mesmo fator.
+  - Teste 13 (usuário): o mesmo problema. Teste 14 = plano B: ficha com velocidade 5,2 e luis_f_turbo aplicando
+    setspeedfactor 2,5 a cada quadro no XLR8 (corrida continua a 13; supervelocidade 6,25 = 32,5); aproximação dos
+    golpes de volta a 1,0. Se ainda não resolver, a diferença do modo rápido não é o fator: falta comparar a tabela
+    de animações da supervelocidade (referência da corrida 26) e o que mais muda ao ligar.
+  - Teste 15 (= teste 14 + pedido de Natal): gorro de Papai Noel (`gorro`, GORRO = True): faixa, cone caído para
+    trás e pompom, 200 triângulos 100% no osso D_head, cores no bloco livre 32x32 do atlas. O corpo é reduzido a
+    2000 triângulos ANTES de o gorro entrar (o redutor apagaria o pompom primeiro). Pacote 640 KB.
+  - Teste 16 (Natal, pedido: sacola de presentes no XLR8, gorro mais ajustado, gorro em todos os aliens):
+    `cd_gorro.py` acrescenta uma PARTE nova ao modelo de cada alien (parte = 36 bytes em 148: +6 1º vértice,
+    +8 vértices, +16 lotes, +28 textura), com uma textura 16x16 própria (vermelho/branco/marrom) e os lotes do
+    gorro presos 100% ao osso da cabeça (número 1) ou, sem ele, ao osso que mais move a parte mais alta do corpo.
+    Faixa no corte da cabeça a 72% da altura dela (raios + 4%, mínimo 60% do maior, até 45% da altura do alien).
+    XLR8: + sacola na mão esquerda (número 40), na direção do antebraço. 22 aliens; o Echo Echo ficou sem (malha
+    com largura zero na leitura: formato diferente) e o Gigante não tem modelo nos pacotes globais.
+  - Teste 16 (usuário): ao virar o XLR8 (e outros aliens) a cena sumia, só o HUD. A diferença para o teste 15
+    (XLR8 com gorro funcionando) era a PARTE NOVA com textura própria. Teste 17: o gorro entra em lotes novos no
+    fim da parte de maior textura (as partes seguintes têm o 1º vértice, +6, deslocado) e as cores vão na textura
+    do próprio alien (entrada de paleta livre ou a menos usada + bloco 3x3 livre; sem bloco livre, a cor mais
+    próxima existente). 17A: só no XLR8; 17B: em todos (para separar o problema se ele continuar).
+  - Teste 17B (usuário): gostou. Teste 18: `EXTRAS` no cd_gorro.py: Quatro Braços com um presente (caixa com
+    fitas cruzadas e laço) em cada mão (l/r hand 40/59 e l/r frontleg03 227/212, na direção do antebraço);
+    Fera (Wildmutt, g_fe) com a sacola pendurada da boca (ponta da frente do focinho, osso 8; o esqueleto
+    emprestado não tem osso de boca com vértices).
+  - Teste 19 (pedido: gorro em todos os personagens e inimigos): `cd_gorro.saidas_fases` põe o gorro (mais leve,
+    8 lados, +2,5 KB por modelo) nos 72 modelos das 10 pastas de fase (Ben, inimigos, chefes, civis, Gigante e
+    Gigante do mal; pulados os 3 braços soltos do Cooper) e nos aliens/civis das cenas g_usndr/g_uterr/g_uzom.
+    Modelos das fases: ver formatos.md §5 (pacotes das fases). Malhas que dividem uma textura usam o mesmo
+    cantinho dela. Echo Echo resolvido: a matriz da malha dele é girada 90° (o Malha lia só a diagonal); o
+    Ultimate Big Chill tem uma inclinação pequena na matriz que antes era ignorada (agora fica exata).
+    Os pacotes _kv das fases crescem de 2,5 a 33 KB (l_pari): conferir se alguma fase deixa de carregar.
+  - Teste 20 (pedido: legendas com uma história de Natal): `cd_textos_natal.py` aplica o
+    `traducao_natal_pt.txt` (fica só com o Luis, como a tradução; `traducao_*.txt` está no .gitignore) sobre
+    o psp_us.txt: 153 textos (todas as cenas, chefes, Vreedle, aliados, civis, descrição e "Salvando o
+    Natal"). Potis Altiare -> Estrela do Natal (pedaços = pontas), tempestade -> nevasca cósmica, o Gigante
+    do Mal quer acabar com o Natal. Confere que as marcas {n}/[n] e os símbolos de botão ficam iguais e na
+    mesma ordem (senão a legenda sai fora de tempo). Menus, golpes e instruções das dicas não mudam.
+    O `cd_xlr8_poe.gerar` aplica sozinho se o arquivo existir. Falta ver no jogo se alguma legenda longa
+    passa do tempo da fala.
+  - Teste 21 (pedidos: história claramente de Natal, escolhida "Papai Noel"; todos os gorros vermelho e
+    branco; gorro nas cenas):
+    - legendas (177): o Jimmy segue o trenó do Papai Noel no radar e uma nevasca cósmica o engole; o Gigante
+      do Mal (nunca ganhou presente) prendeu o Papai Noel; a Estrela do Natal foi presente dos Antigos Galvan
+      ao Papai Noel (faz o trenó entregar tudo numa noite); no epílogo o trenó volta ao radar e o vilão leva
+      coice das renas. Legendas de lugar com "Véspera de Natal"; "A Batalha Final" -> "A Batalha pelo Natal".
+    - cores: `cores_na_textura` agora procura, em etapas, 3x3 com margem (igual antes), 3x3/2x2 sem margem,
+      2x2 de texels que só encostam num triângulo e 2x2 sem área de triângulo (16 amostras por texel, o de
+      menos área em volta). Resultado: 207 cores, todas em bloco próprio (antes 9 aliens e 43 cores das fases
+      ficavam com a cor mais próxima). Aumentar a textura foi testado e DESCARTADO: o u/v tem 128 passos e,
+      com o dobro do tamanho, ~50% dos vértices (bordas das ilhas) pegariam o texel vizinho (diferença de cor
+      de até 80/255).
+    - cenas: são vídeos PMF pré-renderizados (fmv/*.pmf, H.264 480x272 + áudio ATRAC3plus); não há modelo
+      para pôr gorro. Só daria para redesenhar o vídeo (ex.: neve/moldura por cima) e remontar o PMF.
+  - Teste 22 (pedido: legendas maiores e mais nítidas): `cd_legendas.py`. A fonte é a global/ben10.ttf
+    desenhada pela FreeType. psp.ddf registro 0xb9ff3cbe (tela; campos pela tabela do EBOOT em ~0x407464):
+    subtitles y +28 (0,21), x +2c (0,245), width +30 (0,65), align +34, spacing +38 (0,04), scale +3c (1,0),
+    fontsize +40 ("small"), moviefontsize +44 ("normal"); registro 0xba54d88d (font): bigsize +10 = 20,
+    normalsize +14 = 16, smallsize +18 = 16, capslock +1c, widescreenincrease +20. As duas legendas agora
+    usam "big" (20 px, 25% maior, nítida); scale (esticar) e os tamanhos dos menus não mudam. A cor do texto
+    não tem campo. Se ainda ficar pequeno: subir bigsize (muda também os títulos dos menus) ou alargar a
+    caixa (width/x, sem saber ainda se x é a borda ou o centro).
+  - Teste 22 (usuário): as legendas ficaram em CAIXA ALTA. Teste 23: capslock do registro font (+0x1c) = 0
+    (o "big" só aparece em 3 lugares dos scripts: globals.ds 2, menu.ds 1). Se continuar em caixa alta, a
+    caixa alta é fixa para o "big" no código: aí o plano B é voltar ao "small" e subir o smallsize para 20
+    (o small é usado por muitas telas: circdisp.ds, frontend.ds...).
+  - Teste 24 (pedido: trocar a fonte por uma legível): `cd_fonte.py` monta, só com a biblioteca padrão, uma
+    fonte TrueType nova no lugar da global/ben10.ttf ("Ellipsoideogram", 208 glifos, 1000 unidades/em):
+    Roboto Condensed Bold (Apache 2.0, da pasta assets do PPSSPP; a tabela name com os direitos e a
+    licença vai junto) com só os 213 códigos da original, sem hinting (glyf sem instruções, sem fpgm/prep/cvt)
+    nem GDEF/GPOS/GSUB/STAT, loca longa, post 3.0. Códigos sem glifo na Roboto (0x19-0x1f, 0x7f, 0x201f,
+    0x2219) levam o desenho da original escalado; 0x99 (o jogo usa como ™) leva o ™. Ascendente/descendente
+    na proporção da original. 21.136 bytes (original 21.808). `amostra` desenha as duas fontes num PNG.
+    Os ícones de botão NÃO estão na fonte (0x1c etc. vazios na original). Tamanho e caixa alta continuam
+    os do teste 23 (legenda no "big", capslock 0).
+  - Teste 25 (pedido: fonte nova principalmente nas cenas; tutoriais de Natal, Gwen falando e Kevin
+    brincando): o jogo só tem UM arquivo de fonte (registro font do psp.ddf), então a fonte nova vale para
+    tudo, cenas incluídas (as legendas das cenas usam o moviefontsize, já no "big"). Falantes pelo
+    sounds.ddf (formatos.md §10): +110 textos (tutoriais/dicas da Gwen com clima de Natal e instruções e
+    botões iguais, todas as falas do Kevin viram piadas de Natal, reações do Ben). Total 287.
+  - Teste 25 (usuário): TRAVOU ao escolher o perfil ("Bad Execution Address", PC 0, RA 08964cf0). Única
+    mudança desde o 24: o psp_us.txt cresceu de 90.099 (0x15ff3) para 92.015 bytes (0x1676f). LIMITE DO
+    TEXTO: ~0x16000 = 90.112 bytes (o jogo guarda o arquivo num espaço fixo). Teste 26: `cd_textos_natal`
+    enxuga os textos repetidos do menu de melhorias ("Já está no nível máximo" x48 -> "Nível máximo",
+    "melhora ao máximo o dano e o alcance" -> "dano e alcance máximos"...), alguns enfeites mais longos
+    foram encurtados, e ele recusa texto acima de LIMITE = 90.000. Resultado: 89.753 bytes.
+  - CORREÇÃO (usuário): o teste 24 JÁ travava no mesmo ponto, então o tamanho do texto NÃO era a causa (o
+    limite de 0x16000 fica como hipótese não confirmada; o LIMITE de 90.000 continua por segurança).
+    Causa real, achada no EBOOT: a FreeType do jogo NÃO carrega glifos COMPOSTOS. RA 08964cf0 está em
+    load_truetype_glyph (função em 0x08964990): depois de testar n_contours == -1, ela chama
+    lw a1,524(s4) / jalr a1 = TT_Face->read_composite_glyph, que é ZERO nessa versão. A Ellipsoideogram não
+    tem nenhum composto; na Roboto, 63 dos caracteres usados (todas as letras acentuadas) são compostos, então
+    o jogo travava no primeiro acento (menu depois da tela de perfil).
+    Teste 27 = 26 com a fonte refeita: compostos achatados em glifos simples (contornos copiados e
+    deslocados), maxp recalculado (pontos 111, contornos 7, sem compostos), grade de 1000 unidades como a
+    original (coordenadas em 1 byte), loca curta, nomes só os essenciais (a Roboto Condensed desta versão é
+    SIL Open Font License 1.1, não Apache), pontos redundantes tirados, e os 62 códigos que nenhum texto usa
+    (em nenhum idioma) apontam para o glifo 0. 17.520 bytes (original 21.808). Espaços de memória da fonte no
+    EBOOT (0x088f0958): "Font Texture Heap" 0x9858, "Font Heap 2" 0x12c0 e mais 0x10000 antes de ler o .ttf.
+  - Teste 27 (usuário): não trava mais; legenda das CENAS ainda pequena (a do jogo, boa). Causa: antes de cada
+    cena os scripts das fases chamam a função 0xedeaaae0 do globals.ds = overlay(0xb9ff3cbe):
+    setsubtitlepositioning(0.125, 0.15, 0.75, 0x66d24070) com 5 argumentos. A nativa (EBOOT 0x08902be8; tabela
+    de registro em 0x08906eb8) só pega fontsize/moviefontsize como 6º/7º argumentos; sem eles usa "normal"
+    (16 px) e ignora o psp.ddf; depois da cena, resetsubtitles volta ao psp.ddf. O tamanho é escolhido por
+    0x088f0550 (só aceita small/normal/big; tamanhos nos bytes 1240/1239/1238 do gerenciador de fontes).
+    Teste 28: `cd_legendas.novo_globals` acrescenta uma nova 0xedeaaae0 (a última vale) com
+    (..., "big", "big"): legenda das cenas em 20 px, como a do jogo. Para as cenas ficarem MAIORES que a do
+    jogo seria preciso subir o bigsize (muda também a do jogo e 3 títulos de menu).
+  - Teste 28 (usuário): nada mudou. Os VÍDEOS (FMV) não passam por 0xedeaaae0 (essa é das cenas do motor):
+    a fase chama 0x4b7e7ca5("fmv/l_pari/pari_b", código da legenda inteira) e overlay:playmovie (nativa
+    0x0890222c -> 0x088fe868). A legenda é desenhada por 0x0890aa5c (registrada em 0x0890a62c): usa o
+    tamanho guardado no objeto de tela (lw -26904 de 0x410000 relativo) em +336 se a marca de vídeo tocando
+    (-20284 de 0x410000) estiver ligada, senão +332; espaçamento/escala lidos do psp.ddf (+0x38/+0x3c).
+    +332/+336 são gravados só por 0x088ff198, chamada por: resetsubtitles (psp.ddf), setsubtitlepositioning
+    (padrão "normal") e DUAS partes do próprio programa com "normal" fixo (0x0887459c e 0x088763f8;
+    posição 0,2/0,2, largura 0,6; funções numa tabela em 0x3ca37c). O EBOOT.BIN da ISO é criptografado
+    (~PSP); boot.bin é vazio. Teste 29: `cd_legendas.novo_eboot` troca o EBOOT.BIN pelo descriptografado do
+    PPSSPP (mesmo tamanho) com 6 instruções mudadas (normal -> big nos 3 pontos). Primeira mudança no EBOOT
+    do projeto: se o jogo não abrir, é isso. (Aplicado direto na ISO do teste 27 por falta de espaço.)
+  - Teste 29 (usuário): FUNCIONOU, legendas dos vídeos maiores e o jogo abre normalmente com o EBOOT
+    descriptografado e alterado.
+  - Teste 30 (pedido: legenda dos vídeos "só um pouquinho maior", a do jogo igual): o jogo só tem 3 tamanhos,
+    então os vídeos usam a ESCALA de um campo livre do registro da tela (psp.ddf +0xe8, no meio de zeros sem
+    campo; 1,2) e o jogo a de sempre (+0x3c, 1,0). EBOOT: trecho 0x0890aad4..0x0890aaf0 da rotina de desenho
+    reescrito (8 instruções; a fonte passa a vir sempre de +332, igual a +336, os dois "big"). Total de 14
+    instruções mudadas no EBOOT (cd_legendas.TROCAS_EBOOT). cd_cenas.py usa a mesma escala nas prévias.
+  - Teste 30 (usuário): tamanho das legendas aprovado.
+  - Teste 31 (pedido: mais história de Natal, adaptada ao jogo): +190 textos pelo falante (sounds.ddf): todos
+    os vilões (Vreedle querem a estrela para o presente da Mãe, Zombozo com circo de Natal, Nêmesis com inveja
+    das cartinhas de fã, Enoch, Sunder, Vulkanus, Psyphon, Gigante "ninguém nunca me deu um presente"),
+    Cooper, civis, cientista, Ben e mais dicas da Gwen; o computador da base militar passa a mirar o míssil
+    no trenó do Papai Noel. Total 477 textos, psp_us.txt com 93.223 bytes: LIMITE subiu para 100.000 (o de
+    0x16000 não se confirmou: no teste 25 o texto de 92.015 bytes carregou e apareceu). Se travar ao carregar
+    textos, a causa é o tamanho: baixar LIMITE e encurtar.
+  - Teste 31 (usuário): a legenda dos vídeos (escala 1,2) não se encaixava na tela. Causa no EBOOT: a medida
+    da largura da linha para alinhar (0x088f2924) usa avanço x int(escala), e o desenho (0x088f2b18) usa
+    int(avanço x escala); com escala quebrada, a centralização usa uma largura menor que a desenhada.
+  - Teste 32: trecho 0x088f29dc..0x088f2a44 reescrito no mesmo espaço. Com vídeo tocando, a medida passa a usar
+    int(avanço x escala), igual ao desenho. Sem vídeo, o cálculo é o original, para os menus não mudarem.
+    EBOOT com 31 instruções trocadas.
+  - Teste 32 (usuário): os textos dos MENUS foram para a direita. Causa: o EBOOT é um PRX RELOCÁVEL, e o
+    carregador soma o endereço de carga às instruções da tabela de relocação (seção 0x700000a0, 132.276
+    entradas). Troquei instruções em 3 posições relocadas: 0x088f29f0 (lui a0,0x4 virou um sltiu; o
+    carregador mudou o 14 para 0x88e e quase toda letra passou a ser medida como ícone) e 0x0890aad8/dc
+    (o par lui/lw da marca de vídeo, que também era corrompido e estragava a largura da legenda dos vídeos:
+    é provavelmente o que fazia a legenda sair da tela nos testes 30/31).
+  - Teste 33: os dois trechos foram refeitos com as instruções relocadas intactas. A instrução nova que lê a
+    marca de vídeo usa o endereço já relocado (0x08c0f0c4 = 0x0040b0c4 + base 0x08804000). Agora
+    cd_legendas.novo_eboot recusa qualquer troca em posição relocada (relocados()). EBOOT com 27 instruções
+    trocadas.
+  - Teste 33 (usuário): menus e legenda dos vídeos certos ("do jeito que eu queria").
+  - Teste 34 (pedido: versão sem o limite de tamanho, com mais história): cd_textos_natal sem LIMITE e sem
+    ENXUGAR (os textos do menu de melhorias voltam inteiros; o tamanho só é impresso). +169 falas: TODAS as
+    que têm falante conhecido (sounds.ddf) agora são de Natal. As 145 dicas da Gwen são o texto ORIGINAL +
+    um complemento no fim, antes da marca [n] (instruções, botões e marcas intactos por construção); gritos
+    de vilões e reações do Ben são falas inteiras. 646 textos, psp_us.txt com 100.060 bytes (o maior já
+    testado). Todos os 108 caracteres usados têm glifo na fonte. Atenção: aplicar o cd_textos_natal sobre
+    uma ISO que já tinha o texto encurtado não desfaz o encurtamento; o teste 34 foi montado a partir do
+    texto da v13 (o gerar completo já parte da v13). Ainda não jogado: se travar ao carregar os textos ou na
+    tela de perfil, a causa é o tamanho.
+  - Teste 35 (pedido: "nevando em momentos que combina"): cd_neve.py usa o sistema de chuva do jogo
+    (formatos.md §11, "Chuva"). (1) Paris: o registro da chuva vira neve (flocos 0,07, caem a 2/s, 4 s de vida,
+    deriva lateral, sem respingo: planeheight -100000), nos mesmos lugares em que chovia (o script da fase liga
+    nas ruas do começo e desliga ao entrar nos prédios). (2) Luta final contra o Gigante: cópia da função do
+    checkpoint 12 da l_tokd (0x92fd3efb; a fase recarrega para a luta) com rain:change/enable/turnon.
+    Textura nova do floco (disco suave 16x8, crc "neve_floco") no g_pari.psp e no g_tokd.psp (spav do
+    cd_anims, entrada acrescentada). EBOOT: limite de gotas 92 -> 200 (0x0884e220/30; +2 trocas, 29 no
+    total). O gerenciador é destruído no fim de cada fase: a neve não vaza. Ainda não jogado.
+    Outras fases ficaram de fora de propósito: a neve acompanha a câmera e não tem teste de teto, e as fases
+    não têm as funções de "entrou/saiu de área coberta" que Paris tem (cair neve dentro de sala ficaria feio).
+  - Pedido (25/12): R + X do XLR8 "não existe" (nada acontece, nem com inimigo perto, barra cheia); R + triângulo:
+    "quero outro golpe" (escolhido: furacão de chutes); Quatro Braços mais perto do PS3 sem travar (escolhido:
+    textura mais nítida).
+  - R + X: registro (0x8a6bfd0f usa upgrades.spidermonkey.special[1..4] = quadrado, X, triângulo, bolinha; a
+    reserva do cd_xlr8_turbo bate), animações e botões conferidos; nada do mod usa o X. Diferença achada: desde o
+    teste 10 os registros do tiro eram CÓPIAS dos da fúria, inclusive o atributo exclusivo da fúria nível 1
+    (campo 44/45 = attackattribute (0x305f6472, 2), que só ela tem no original; 46/47 = ("special", 1), 48/49 =
+    ("unblockable", 1)). Causa provável, não provada: os dois especiais ficavam quase idênticos para o jogo.
+  - Teste 36 (geração completa a partir da v13; diferente do 35 SÓ no g_fa.psp, nas 9 cópias do g_sm.psp e no
+    atk_sm.ddf: a geração do zero reproduz tudo o que foi feito em etapas):
+    - R + triângulo = FURACÃO DE CHUTES (atk_jump_s_land do PoE, 11 impactos com os pés): os registros do tiro de
+      teia recebem os campos corpo a corpo do CHUTE DO MACACO do mesmo nível (especial 4, não registrado: sem
+      conflito), mantendo id, endereço, colisões 36/37, botão e os ATRIBUTOS do próprio tiro (44..55); sem
+      aproximação e sem volta. Animação nova xlr8_furacao no ritmo natural do PoE (1º impacto no quadro 10,
+      último no 55, 64 quadros) com eventos próprios (cd_xlr8_poe.eventos_furacao): janela 0x100, zona de dano e
+      os dois pés como armas de 10 a 55, fim (0x1000) no 64. O tornado saiu (TIRO_PARA_TORNADO vazio).
+    - Quatro Braços (cd_quatro.melhorar/saidas_melhor, antes do gorro na geração; precisa do
+      cd_trabalho/fa/g_fa.ps3): textura 128x256 (o nível 256x512 do PS3 decodificado inteiro e reduzido 2x2;
+      antes 64x128) e animações enxugadas (chaves que a interpolação reproduz: <= 0,72 grau e 0,001 de
+      posição, conferido trilha a trilha). Pacote 611 KB -> 512 KB, com o gorro.
+    - Achado: o redutor de chaves antigo (cd_xlr8_poe._reduzir) só olha as vizinhas e acumula erro em
+      movimentos curvos (88 graus nas trilhas do PS3 do Quatro Braços). O cd_quatro usa um redutor correto.
+      No XLR8 (trilhas amostradas a 30 quadros/s) o erro medido é pequeno (até 2,8 graus); o redutor correto
+      daria até menos chaves (5.726 contra 8.027 em 7 animações). Não trocado ainda.
+    - Ainda não jogado.
+  - Falta: nomes/descrições dos especiais nos menus (ainda "Chute de macaco", "bola de teia"...): ficam ligados a
+    ícones comuns (0xd44b7a60...) e o texto vem por outro caminho.
+- Falta: adaptar as animações de exploração do Macaco-Aranha (teia, beiradas, interagir; hoje usam a mais
+  parecida do PoE) e conferir no jogo o mapa de golpes (`GOLPES`).
+**Tutorial (v7, `cd_sem_tutorial.py`):** no PSP as caixas de botão (globals `0x48ca0034`) já vêm desligadas
+(`se 0 == 1`); o tutorial são falas com legenda tocadas por `player.0xa461848c(player, busca, evento, callback, 0)`
+seguidas do retrato `0x7a9b229f(#quem)`; o callback (`0xda9fd054`) tira o retrato, devolve o controle e roda a
+continuação `0xea4e6c86`. As buscas ficam nos `vo_xxx.ds`; os nomes das falas, no `global/scripts/sounds.ddf`.
+81 falas (Gwen 72, Kevin 5, cientista 4) com "tutorial"/"_hint": a fala vira nil e o retrato vira o callback.
+Não há fase de tutorial separada: o treino fica dentro da 1ª fase (l_romd, Coliseu de dia).
+
+## Omniverse 1 e 2 (Wii): compressão, malha e textura decifradas (23/12)
+
+`.rvz` -> `DolphinTool extract -i jogo.rvz -o pasta -g`. Contêiner próprio (assinatura `2F A9 C0 56 CD 33 2E 57`, big
+endian): tamanho, n blocos de até 32 KB, bit 31 = sem compressão; compressão **LZF** (`cd_omni.py`; 2384 arquivos dos
+dois jogos conferidos). Por dentro: árvore de blocos `BB BB BB BB`, fim, tipo; dados **desalinhados em 1 byte**.
+Wildmutt = **Fera** em PT-BR (não é o Lobisben, que não existe no Omniverse; Omniverse 1, `CHAR_Wildmutt`, modelo `c_wildmutt`); 15 aliens jogáveis com modelo próprio nos dois jogos.
+**Malha (`cd_omni_alien.py`)**: UVs u16/4096 (um vetor por malha, depois 8 bytes); vértices de 16 bytes (posição s16/4096,
+osso 1, osso 2, normal s8, 0, peso 1, peso 2, 0, 0; `FF FF FF FF` ou pesos 0 = um osso); cor RGB565 por vértice; listas
+de desenho do Wii (`0x98|fmt` faixa, `0x90|fmt` triângulos, u16 n, por vértice u16 pos=nrm=cor e u16 uv). Cada malha tem
+4 níveis de detalhe. Lobisben: 3 malhas (2356+177+152 vértices; 2692+208+178 triângulos). Eixos: Z para cima, +Y frente.
+**Textura**: template `c_wildmutt_d` (+ `_equip_d` da coleira/Omnitrix), CMPR 256x256 com 6 níveis.
+`cd_omni_alien.py fera|feedback|diamante`: Fera no lugar do Terraspin (`g_ts`), Feedback no do Gelo (`g_bc`), Diamante (textura teen) no do Humungossauro (`g_hm`), Gravattack no do NRG (`g_nr`), Arctiguana no do Anfíbio
+(`g_af`), Bloxx no do Armadilo (`g_ad`); os níveis de detalhe de uma malha se agrupam pela faixa de índices (90% ou
+até 8 a menos); partes = ossos do Omniverse (`cd_cipo.encaixe_por_partes`). Vértices podem ter **3 ossos** (bytes 6, 7 e 11; pesos nos bytes 12-14). O vetor de vértices começa logo depois de 8 bytes `00 00 00 00 00 00 XX XX`. Listas de desenho longe do modelo são outros objetos (efeitos). Centro pela mediana (caudas). **Ordem dos vértices (24/12):** o Omniverse usa a convenção oposta à do PoE
+(medido pelas normais do arquivo: 99% contra 2% de concordância); o montador inverte os triângulos na convenção do
+PoE, então o `cd_omni_alien` os inverte antes. Sem isso o modelo fica do avesso e parece andar de costas (visto no jogo).
+**Direção (24/12):** todos os aliens do Cosmic olham para +z (peito/cabeça à frente), mas `cd_chama.frente()` dá -1 no
+Gelo, no Humungossauro e no Eco Eco; o Omniverse girado já olha para +z e o Cipó do arquivo do PoE para -z. Agora:
+Omniverse sem giro extra, Cipó com 180° fixo (`cd_cipo.alinhar_virado`). **Braços:** o Gelo (braços abaixados e asas
+abertas) e o Anfíbio têm os braços para baixo na pose de base; os braços em T do Feedback ficam presos às asas do Gelo
+(ossos 39/42) e não se mexem. Falta: baixar os braços do modelo novo até a pose do alien-base antes do encaixe.
+**Animações: falta.** Ex.: `c_wildmutt_walk` ~2,3 KB: 60 quadros, 0x27 canais, dados de 8 bits em torno de 0x80
+(diferenças), provavelmente com quadros-chave reduzidos. Esqueleto: nomes `bone_*` padronizados, matrizes em float.

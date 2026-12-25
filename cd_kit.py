@@ -8,6 +8,7 @@ extrai da SUA ISO só os arquivos necessários, monta tudo e gera a ISO nova.
 USO
   python cd_kit.py                 abre o menu (acha a ISO/CSO na pasta)
   python cd_kit.py jogo.iso        abre o menu com essa ISO
+  python cd_kit.py jogo.iso saida.iso --tudo --com=cheats      idem, trancando o Rath e o Quatro Braços até os cheats
   python cd_kit.py jogo.iso saida.iso --tudo --sem=vozes,intro   idem, sem as opções citadas
   python cd_kit.py jogo.iso --tudo monta direto com todas as opções ligadas
 
@@ -61,9 +62,10 @@ OPCOES = [  # (chave, nome no menu, ligada por padrão)
     ("traducao", "Jogo em português (usa o %s desta pasta)" % TRADUCAO, False),
     ("rath_fa", "Rath e Quatro Braços na roda (Ben + R + SELECT; precisa das ISOs do Xbox 360 e do PS3)", False),
     ("camera", "Câmera mais afastada (9,5; a original é 6,25)", False),
+    ("cheats", "Rath e Quatro Braços só depois dos cheats primus (Rath) e classic (Quatro Braços)", False),
 ]
 EXTRAS = ["cd_quatro.py", "cd_rath.py", "cd_slots.py", "cd_xiso.py", "cd_ps3.py", "cd_reduzir.py",
-          "cd_som.py", "cd_texturas.py", "cd_camera.py"]       # usados pelo Rath e Quatro Braços
+          "cd_som.py", "cd_texturas.py", "cd_camera.py", "cd_cheats.py", "cd_semgigante.py"]       # usados pelo Rath e Quatro Braços
 DISTANCIA_CAMERA = "9.5"
 
 
@@ -161,6 +163,14 @@ def menu(escolha):
                 escolha["gigante"] = escolha["ben"] = True    # o Rath usa o atalho e o R do Ben do mod
                 if achar_extras() is None:
                     escolha[k] = False
+            if k == "cheats" and escolha[k]:
+                escolha["rath_fa"] = escolha["gigante"] = escolha["ben"] = escolha["ultimate"] = True
+                if achar_extras() is None:
+                    escolha[k] = False
+                else:
+                    print("  Com os cheats, o atalho antigo (alien + R + SELECT) e o Tartagira virar Gigante saem do ar.")
+            if k == "rath_fa" and not escolha[k]:
+                escolha["cheats"] = False
             if k in ("gigante", "ben") and not escolha[k] and escolha["rath_fa"]:
                 escolha["rath_fa"] = False
                 print("  O Rath e o Quatro Braços precisam do Gigante e do Ben com golpes: foram desligados.")
@@ -263,7 +273,8 @@ def montar(iso, escolha, destino):
     if escolha["rath_fa"]:
         print("[%d] Rath e Quatro Braços (pode levar alguns minutos)..." % passo); passo += 1
         try:
-            rodar("cd_quatro.py", extras[0], extras[1], parcial, destino, "--slots")
+            rodar("cd_quatro.py", extras[0], extras[1], parcial, destino, "--slots",
+                  *(["--cheats"] if escolha["cheats"] else []))
         finally:
             if os.path.exists(parcial):
                 os.remove(parcial)
@@ -274,6 +285,8 @@ def montar(iso, escolha, destino):
     if escolha["rath_fa"]:
         print("Rath e Quatro Braços: como Ben, Ben + R + SELECT troca a roda; de novo, volta.")
         print("Antes do evento de Ultimate de uma fase (por exemplo, em Roma), feche a página.")
+        if escolha["cheats"]:
+            print("No menu de pausa, CHEATS: digite primus (Rath) e classic (Quatro Braços) para desbloquear.")
     print("(carregue o save do próprio jogo, não um save state)")
 
 
@@ -291,6 +304,7 @@ def main():
     if "--tudo" in sys.argv:
         escolha = {k: True for k in escolha}
         escolha["traducao"] = os.path.exists(TRADUCAO)
+        escolha["cheats"] = False                      # trancar o Rath e o Quatro Braços só se a pessoa pedir
         if achar_extras() is None:
             print("  O Rath e o Quatro Braços ficam de fora desta vez.")
             escolha["rath_fa"] = False
@@ -302,6 +316,17 @@ def main():
                 if k not in escolha:
                     raise SystemExit("Opção desconhecida em --sem: %s (use: %s)" % (k, ", ".join(escolha)))
                 escolha[k] = False
+    for arg in sys.argv:                                # --com=cheats liga opções (junto com --tudo)
+        if arg.startswith("--com="):
+            for k in arg[6:].split(","):
+                if k not in escolha:
+                    raise SystemExit("Opção desconhecida em --com: %s (use: %s)" % (k, ", ".join(escolha)))
+                escolha[k] = True
+    if escolha["cheats"]:
+        escolha["rath_fa"] = escolha["gigante"] = escolha["ben"] = escolha["ultimate"] = True
+    if escolha["cheats"] and not escolha["rath_fa"]:
+        print("  Os cheats só valem com o Rath e o Quatro Braços: foram desligados.")
+        escolha["cheats"] = False
     if escolha["rath_fa"] and escolha["intro"]:
         print("  Rath e Quatro Braços: a animação de transformação da 1ª Ultimate foi desligada (não testada junto).")
         escolha["intro"] = False

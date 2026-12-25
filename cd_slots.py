@@ -31,7 +31,20 @@ def e_novo(dst):
             vm.num(21, QUATRO), vm.instr(0x10, 20, 21, 23), vm.instr(0x15, dst, 23, dst)]
 
 
-def aplicar(globais):
+POSTMISSION = vm.crc("postmission")
+UNLOCKED = vm.crc("unlocked")
+
+
+def liberado(forma, dst, rotulo):
+    """rdst = verdadeiro se postmission.unlocked[forma] estiver ligado (os cheats primus e classic ligam 18 e 19).
+    Usa r20..r22; `rotulo` evita rótulos repetidos."""
+    return [vm.instr(0x01, dst), g(20, POSTMISSION), ("se_nao", 20, rotulo),
+            vm.instr(0x17, 20, 21, 0, UNLOCKED), ("se_nao", 21, rotulo),
+            vm.num(22, forma), vm.instr(0x18, 21, 22, dst), ("rotulo", rotulo)]
+
+
+def aplicar(globais, cheats=False):
+    """cheats=True: Quatro Braços e Rath só aparecem na roda depois dos cheats classic e primus."""
     f = ra.funcoes(globais)
     ra.exigir(PRONTA not in f, "Os slots novos já foram acrescentados")
     novos = {}
@@ -57,14 +70,26 @@ def aplicar(globais):
         g(20, vm.TABELA_ALIENS), vm.instr(0x20, 20, 21, 0, 22), vm.instr(0x17, 22, 21, 0, vm.crc("ben")),
         g(20, vm.crc("gcurrentcharacter")), vm.instr(0x10, 20, 21, 23), ("se_nao", 23, "normal"),
         *pagina,
+        *([vm.num(15, QUATRO), vm.num(16, RATH), vm.instr(0x10, 11, 15, 1), vm.instr(0x10, 12, 16, 2),
+           vm.instr(0x15, 1, 2, 1), ("se_nao", 1, "abrindo"), ("vai", "ja_aberta"), ("rotulo", "abrindo"),
+           *liberado(QUATRO, 17, "l17"), *liberado(RATH, 18, "l18"), vm.instr(0x15, 17, 18, 17),
+           ("se_nao", 17, "nenhum"), ("vai", "ja_aberta"), ("rotulo", "nenhum"), vm.RETORNA,
+           ("rotulo", "ja_aberta")] if cheats else []),
         vm.instr(0x02, 6, 1, 0), s(6, vm.TRAVA_INPUT), s(6, vm.TRAVA_MOD),
-        vm.num(15, QUATRO), vm.num(16, RATH), vm.instr(0x10, 11, 15, 1), ("se_nao", 1, "ir"),
+        vm.num(15, QUATRO), vm.num(16, RATH), vm.instr(0x10, 11, 15, 1),
+        *([vm.instr(0x10, 12, 16, 2), vm.instr(0x15, 1, 2, 1)] if cheats else []),
+        ("se_nao", 1, "ir"),
         # já está na página 2: volta (com um padrão, caso o jogo tenha sido salvo nela)
         g(15, PAGINA_A), ("se_nao", 15, "pa"), ("vai", "a_ok"), ("rotulo", "pa"),
         vm.instr(0x17, 22, 15, 0, CAMPO_HM), ("rotulo", "a_ok"),
         g(16, PAGINA_B), ("se_nao", 16, "pb"), ("vai", "carrega"), ("rotulo", "pb"),
         vm.instr(0x17, 22, 16, 0, vm.crc("terraspin")), ("vai", "carrega"),
         ("rotulo", "ir"), s(11, PAGINA_A), s(12, PAGINA_B),
+        # cada um só entra na roda se o cheat dele já foi digitado; senão o slot continua como estava
+        *([*liberado(QUATRO, 17, "m17"), ("se_nao", 17, "sem_fa"), ("vai", "fa_ok"), ("rotulo", "sem_fa"),
+           copia(11, 15), ("rotulo", "fa_ok"),
+           *liberado(RATH, 18, "m18"), ("se_nao", 18, "sem_ra"), ("vai", "ra_ok"), ("rotulo", "sem_ra"),
+           copia(12, 16), ("rotulo", "ra_ok")] if cheats else []),
         ("rotulo", "carrega"),
         g(24, vm.PRECARREGAR), copia(15, 25), copia(16, 26), copia(13, 27), copia(14, 28), g(29, PRONTA),
         vm.instr(0x20, 24, 25, 5, 30),

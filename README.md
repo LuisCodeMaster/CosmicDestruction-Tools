@@ -124,6 +124,7 @@ C:\Ben10Mod\
      7) [ ] Jogo em português (...)
      8) [ ] Rath e Quatro Braços na roda (Ben + R + SELECT; precisa das ISOs do Xbox 360 e do PS3)
      9) [ ] Câmera mais afastada (9,5; a original é 6,25)
+     10) [ ] Rath e Quatro Braços só depois dos cheats primus (Rath) e classic (Quatro Braços)
      M) montar a ISO   L) limpar arquivos de trabalho   S) sair
    ```
 
@@ -171,6 +172,17 @@ python cd_kit.py "Ben 10 - Ultimate Alien - Cosmic Destruction (USA).iso" "saida
 **No jogo:** como **Ben**, **R + SELECT** troca os aliens de **cima** e da **direita** da roda por **Quatro Braços** e
 **Rath**; apertar **R + SELECT** de novo desfaz. Também funciona o atalho antigo: **Tartagira + R + SELECT** = Rath e
 **Humungossauro + R + SELECT** = Quatro Braços. **SELECT** como Rath ou Quatro Braços volta ao Ben (eles não têm Ultimate).
+
+**Opcional: trancar os dois até digitar os cheats.** O jogo tem um menu **CHEATS** no menu de pausa. Com a opção **10**
+(ou `--com=cheats`), o código **`primus`** desbloqueia o **Rath** e o **`classic`** o **Quatro Braços**, cada um
+separado; antes disso, Ben + R + SELECT não mostra o que ainda está trancado. No jogo original esses dois códigos só
+agem no Xbox 360 e no PS3 (e liberam uma fase), e o kit os faz valerem no PSP. Nesse modo, o atalho antigo (alien + R + SELECT)
+e o Tartagira virar Gigante saem do ar, para não furarem o cheat. Ainda não conferido: se o jogo guarda o desbloqueio no
+save (se não, é preciso digitar os códigos de novo cada vez que o jogo abre) e como o menu CHEATS pede a digitação.
+
+```
+python cd_kit.py "Ben 10 - Ultimate Alien - Cosmic Destruction (USA).iso" "saida.iso" --tudo --sem=vozes --com=cheats
+```
 
 **Cuidados (testados no PPSSPP):**
 - Abra o jogo pelo **save do próprio jogo**, não por save state.
