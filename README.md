@@ -10,7 +10,10 @@ modificado roda no **PPSSPP**.
 - põe o **Rath** (do Xbox 360) e o **Quatro Braços** (do PS3) na roda de aliens;
 - dá ao **Ben os golpes do Gigante (Way Big)** e deixa o **Tartagira virar o Gigante**;
 - deixa o **jogo em português** e faz as Ultimates **gritarem o próprio nome** em qualquer fase;
-- afasta a **câmera**, para ver mais do cenário.
+- afasta a **câmera**, para ver mais do cenário;
+- troca o Macaco-Aranha pelo **XLR8 do Ben 10: Protector of Earth**, com os golpes e a supervelocidade dele;
+- tem uma **edição de Natal**: gorro de Papai Noel em todos os personagens, história de Natal nas legendas, neve
+  e legendas maiores, com uma fonte mais legível.
 
 > **Projeto de fã, não oficial.** Este repositório **não contém nenhum arquivo do jogo nem as
 > traduções prontas**. As ferramentas trabalham sobre a **sua própria cópia** do jogo, e a sua
@@ -55,6 +58,9 @@ mod que você escolher e gera uma ISO nova.
 | Jogo em português | textos traduzidos | o seu `traducao_pt.txt` |
 | **Rath e Quatro Braços** | Ben + R + SELECT troca a roda | ISOs do **Xbox 360** e do **PS3** do mesmo jogo |
 | **Câmera afastada** | distância 9,5 (a original é 6,25) | não |
+
+Depois do `cd_kit.py`, o **`cd_xlr8_poe.py`** acrescenta o XLR8 e a edição de Natal sobre a ISO com o mod
+(veja [XLR8 e edição de Natal](#xlr8-do-protector-of-earth-e-edição-de-natal)).
 
 O que já foi testado no jogo, e o que ainda não, está em [docs/estado.md](docs/estado.md).
 
@@ -191,6 +197,53 @@ python cd_kit.py "Ben 10 - Ultimate Alien - Cosmic Destruction (USA).iso" "saida
 - Não salve o jogo com a página aberta: o Rath e o Quatro Braços ficariam na roda do save.
 - Gera um arquivo grande (~1,3 GB) e leva alguns minutos; precisa de espaço livre para a ISO e para uma cópia temporária.
 
+### XLR8 do Protector of Earth e edição de Natal
+
+Este passo vem **depois** do `cd_kit.py`: ele parte da ISO que o kit gerou (com o mod da Ultimate) e cria outra.
+
+```
+python cd_xlr8_poe.py gerar "Ben 10 - Protector of Earth (USA).iso" "sua ISO com o mod.iso" "saida.iso"
+```
+
+**O que entra:**
+
+| Parte | O que muda no jogo | Precisa de |
+|---|---|---|
+| **XLR8** no lugar do Macaco-Aranha | modelo, esqueleto, animações, golpes e sons do XLR8 do Protector of Earth | a ISO do **Ben 10: Protector of Earth** (PSP) |
+| Supervelocidade | **R + bolinha** liga e desliga | — |
+| Especiais do XLR8 | **R + quadrado** socos rápidos, **R + X** combo longo, **R + triângulo** furacão de chutes | — |
+| **Gorro de Papai Noel** | em todos os aliens, no Ben, nos inimigos, chefes e civis; presentes e sacos de presente em alguns aliens | — |
+| **Neve** | nas ruas do começo de Paris (no lugar da chuva) e na luta final contra o Gigante | — |
+| **Legendas maiores** | fonte maior no jogo, nas cenas e nos vídeos | o **EBOOT descriptografado** pelo PPSSPP (veja abaixo) |
+| **Fonte legível** | troca a fonte do jogo pela Roboto Condensed (licença SIL OFL) | a pasta do **PPSSPP** (a fonte vem nos `assets` dele) |
+| **História de Natal** nas legendas | falas do Papai Noel e do Natal no lugar das originais (instruções e botões iguais) | o **seu** `traducao_natal_pt.txt` (não vem no repositório) |
+| **Quatro Braços** mais nítido | textura 4 vezes maior e animações mais leves | ter feito a opção **8** do `cd_kit.py` (usa o pacote do PS3 que ela deixa em `cd_trabalho/fa/`) |
+
+Cada parte que depende de um arquivo seu é pulada, com aviso, se o arquivo não estiver lá; o resto entra igual.
+
+**Onde o kit procura o PPSSPP:** na pasta da variável de ambiente `CD_PPSSPP`; sem ela, em
+`<sua pasta de usuário>/Desktop/Jogos/ppsspp_win`. No Windows (PowerShell), por exemplo:
+
+```
+$env:CD_PPSSPP = "C:\Jogos\ppsspp"
+```
+
+**EBOOT descriptografado:** no PPSSPP, ligue *Ferramentas → Ferramentas de desenvolvedor → Dump Decrypted
+EBOOT.BIN on game boot* e abra o jogo uma vez. O arquivo vai para `memstick/PSP/SYSTEM/DUMP/ULUS10542_EBOOT.BIN`.
+O kit grava na ISO nova esse EBOOT com poucas instruções trocadas (as legendas e a quantidade de flocos de neve).
+Testado só no PPSSPP.
+
+**História de Natal:** o `traducao_natal_pt.txt` segue o mesmo formato da tradução (`CÓDIGO|texto`, veja o
+[passo 5](#5-jogo-em-português)), só com as falas que mudam. O kit confere se cada fala mantém as marcas de tempo
+e os botões da original:
+
+```
+python cd_textos_natal.py conferir "sua ISO com o mod.iso"
+```
+
+**Ver as cenas sem abrir o jogo:** `python cd_cenas.py saida.iso` converte os vídeos das cenas para MP4 na
+pasta `cenas/`, com o áudio e as legendas atuais desenhadas por cima (precisa do **ffmpeg**).
+
 ---
 
 ## 4. PSP no celular (Termux)
@@ -296,6 +349,7 @@ Os eventos de Ultimate das fases continuam funcionando como no original.
 | Comando com espaços no nome falha | Coloque o caminho **entre aspas**: `"Ben 10 - ... (USA).iso"`. |
 | Quero desfazer tudo | PSP: use a ISO original (ela nunca é alterada). Xbox 360: opção **R** do `cd_kit360.py`. |
 | O jogo travou | Anote **onde** e **o que estava fazendo** e abra uma *issue* aqui no GitHub. No Xenia, mande também o log (abra o jogo com `--log_file=log.txt`). |
+| Edição de Natal sem legendas maiores ou sem a fonte nova | O kit não achou o EBOOT descriptografado ou a pasta do PPSSPP. Veja a variável `CD_PPSSPP` em [XLR8 e edição de Natal](#xlr8-do-protector-of-earth-e-edição-de-natal). |
 
 ---
 
@@ -311,6 +365,24 @@ Todas usam só a biblioteca padrão do Python 3.8+. Rode qualquer uma **sem argu
 | `cd_kit360.py` | **Xbox 360:** menu que aplica tradução, Ultimate no R3, habilidades e gritos na pasta do jogo |
 | `instalar_mod.py` | **PSP:** só o mod Ultimate, do jeito mais simples |
 | `trocar_nome.py` | **PSP:** troca um nome em toda a tradução e gera a ISO traduzida |
+| `cd_xlr8_poe.py` | **PSP:** XLR8 do Protector of Earth e edição de Natal sobre a ISO com o mod (`gerar`) |
+
+### Edição de Natal e XLR8
+
+O `cd_xlr8_poe.py gerar` chama todas. O gorro, os textos, as legendas, a fonte, a neve e a supervelocidade também
+rodam sozinhos: `python cd_gorro.py entrada.iso saida.iso` (e o mesmo para os outros).
+
+| Ferramenta | Para quê |
+|---|---|
+| `cd_gorro.py` | gorro de Papai Noel e presentes nos personagens (aliens, fases e cenas especiais) |
+| `cd_textos_natal.py` | aplica e confere (`conferir`) o `traducao_natal_pt.txt` nas legendas |
+| `cd_legendas.py` | legendas maiores e sem caixa alta (psp.ddf, globals.ds e o EBOOT descriptografado) |
+| `cd_fonte.py` | fonte legível no lugar da do jogo, sem glifos compostos (a FreeType do jogo não carrega) |
+| `cd_neve.py` | neve em Paris e na luta final, com o sistema de chuva do próprio jogo |
+| `cd_cenas.py` | converte os vídeos das cenas para MP4 com áudio e legendas, para conferir no PC |
+| `cd_xlr8_turbo.py` | velocidade e supervelocidade do XLR8 (chamado pelo `cd_xlr8_poe.py`) |
+| `cd_sons_poe.py` | sons do Protector of Earth no XLR8, no Chama e no Quatro Braços |
+| `cd_quatro.py` | Rath e Quatro Braços (usado pela opção 8 do `cd_kit.py`); textura e animações do Quatro Braços |
 
 ### Ferramentas avançadas
 
@@ -326,6 +398,9 @@ Todas usam só a biblioteca padrão do Python 3.8+. Rode qualquer uma **sem argu
 | `cd_texturas.py` | **PSP:** exporta as texturas dos personagens para PNG e importa de volta |
 | `cd_ps3.py` | **PS3/360:** pacotes `vaps` (esqueleto e animações) e textos (`texto-exportar`, `texto-importar`) |
 | `cd_arcv.py` | **Vilgax Attacks:** lista, procura (`--procurar`), extrai e recoloca (`--colocar`) os arquivos do `psp_ben10.bin` |
+| `cd_spav.py` | **PSP:** lê e regrava pacotes `.psp` sem mudar a tabela (troca só os dados) |
+| `cd_anim_cosmic.py` | **PSP:** lê e grava trilhas, cabeçalhos de animação e esqueletos |
+| `cd_poe.py` / `cd_r4s.py` | **Protector of Earth:** lê o pacote dos heróis (esqueletos, animações, modelos) |
 
 ### Exemplo: aplicar o mod da Ultimate à mão (PSP)
 
